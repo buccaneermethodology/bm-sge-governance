@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workflow_delivery_v1.schema.json",
+  "title": "明确采纳的治理交付合同",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "task_id",
+    "producer",
+    "adoption",
+    "acceptance_criteria_ids",
+    "completion",
+    "evidence_index",
+    "inventory_roots",
+    "artifacts",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "workflow_delivery_v1"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "adoption": {
+      "type": "object",
+      "required": [
+        "path",
+        "mode"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        },
+        "mode": {
+          "const": "delivery_v1"
+        }
+      },
+      "additionalProperties": false
+    },
+    "acceptance_criteria_ids": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "completion": {
+      "type": "object",
+      "required": [
+        "require_independent_review",
+        "required_case_ids"
+      ],
+      "properties": {
+        "require_independent_review": {
+          "const": true
+        },
+        "required_case_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence_index": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "inventory_roots": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+      },
+      "uniqueItems": true
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "artifact_id",
+          "path",
+          "role",
+          "serialization",
+          "source",
+          "allowed_paths",
+          "impact_known",
+          "disposition"
+        ],
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "role": {
+            "enum": [
+              "reader",
+              "behavior",
+              "authority",
+              "source",
+              "dependency",
+              "oracle",
+              "contract"
+            ]
+          },
+          "serialization": {
+            "enum": [
+              "raw_bytes",
+              "canonical_json"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "allowed_paths": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+            },
+            "uniqueItems": true
+          },
+          "impact_known": {
+            "type": "boolean"
+          },
+          "disposition": {
+            "enum": [
+              "preserve_original",
+              "verified_reference",
+              "projection",
+              "append_event"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "case_id",
+          "inputs",
+          "depends_on",
+          "argv",
+          "cwd",
+          "action",
+          "expected_exit"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "inputs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "depends_on": {
+            "type": "array",
+            "minItems": 0,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "argv": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "action": {
+            "const": "check"
+          },
+          "expected_exit": {
+            "const": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false
+}

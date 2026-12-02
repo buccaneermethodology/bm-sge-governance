@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import stop_gate_smoke
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".codex/skills/sge-governed-checkpoints"
 WORKFLOW = ROOT / ".github/workflows/candidate-checks.yml"
+DELIVERY_CRITERION = "AC-CHECK"
 
 
 def fail(code: str) -> None:
@@ -85,6 +87,100 @@ def check_public_kb(root: Path, distribution: dict[str, object]) -> int:
     return len(outputs)
 
 
+
+def delivery_workspace(root: Path, *, evidence_name: str = "delivery-evidence.json"):
+    """Make a minimal public example whose policy and reviewer have separate origins."""
+    def put(name, value):
+        source = root / name
+        if isinstance(value, str):
+            source.write_text(value, encoding="utf-8")
+        else:
+            source.write_text(json.dumps(value, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        return hashlib.sha256(source.read_bytes()).hexdigest()
+
+    command = put("check.py", """from pathlib import Path
+assert Path("data.txt").read_text(encoding="utf-8").startswith("ready")
+print("verified")
+""")
+    put("data.txt", "ready")
+    artifact = {"source": "example", "impact_known": True, "disposition": "preserve_original",
+                "serialization": "raw_bytes"}
+    contract = put("delivery.json", {
+        "schema_version": "workflow_delivery_v1", "task_id": "public-smoke", "producer": "builder",
+        "adoption": {"path": "policy.json", "mode": "delivery_v1"}, "acceptance_criteria_ids": [DELIVERY_CRITERION],
+        "completion": {"require_independent_review": True, "required_case_ids": ["check"]},
+        "evidence_index": evidence_name, "inventory_roots": ["."],
+        "artifacts": [
+            {**artifact, "artifact_id": role, "role": role, "path": name, "allowed_paths": [name]}
+            for role, name in (("behavior", "data.txt"), ("authority", "policy.json"), ("oracle", "check.py"))
+        ],
+        "cases": [{
+            "case_id": "check", "argv": ["{python}", "check.py"], "cwd": ".", "action": "check", "expected_exit": 0,
+            "inputs": ["behavior"], "depends_on": [],
+        }],
+    })
+    authority = put("policy.json", {
+        "schema_version": "workflow_delivery_policy_v1", "task_id": "public-smoke",
+        "mode": "delivery_v1", "producer": "builder", "reviewers": ["validation"],
+        "review_paths": ["review.json"], "contract_sha256": contract,
+        "command_sources": [{"path": "check.py", "sha256": command}],
+    })
+    return authority, contract
+
+
+def delivery_review(root, contract_digest, candidate, *, acceptance_ids=(DELIVERY_CRITERION,)):
+    data = root / "data.txt"
+    review = root / "review.json"
+    review.write_text(json.dumps({
+        "schema_version": "workflow_delivery_review_v1", "task_id": "public-smoke", "producer": "builder",
+        "reviewer": "validation", "candidate_id": candidate["candidate_id"], "round": 1,
+        "layer": "independent_validation", "contract_sha256": contract_digest, "verdict": "pass",
+        "run_ids": candidate["effective_run_ids"], "case_ids": list(acceptance_ids),
+        "bindings": [{"path": "data.txt", "sha256": hashlib.sha256(data.read_bytes()).hexdigest(),
+                      "serialization": "raw_bytes"}],
+    }), encoding="utf-8")
+    return hashlib.sha256(review.read_bytes()).hexdigest()
+
+
+def delivery_smoke(root: Path, entry: Path = SKILL / "scripts/workflow_entry.py"):
+    authority, contract = delivery_workspace(root)
+    entry = str(entry)
+    base = (entry, "delivery", "--repo", str(root), "--contract", "delivery.json", "--authority", "policy.json")
+
+    def operation(name, *extra, pin=authority, codes=(0,)):
+        return run_json(*base, "--expected-authority-sha256", pin, "--operation", name, *extra, expected_codes=codes)
+
+    denied = operation("prepare", "--event-key", "first", pin="0" * 64, codes=(1,))
+    if denied.get("fingerprint") != "AUTHORITY_SOURCE_DRIFT" or (root / "delivery-evidence.json").exists():
+        fail("public_ci_delivery_adoption_fail_closed")
+    prepared = operation("prepare", "--event-key", "first")
+    if prepared.get("route") != "new_adopted" or len(prepared.get("run_ids", [])) != 1:
+        fail("public_ci_delivery_execution_failed")
+    index_path = root / "delivery-evidence.json"
+    index = index_path.read_bytes()
+    if operation("resume").get("route") != "unchanged" or index_path.read_bytes() != index:
+        fail("public_ci_delivery_resume_failed")
+    data = root / "data.txt"
+    data.write_text("ready revision", encoding="utf-8")
+    revised = operation("revise", "--event-key", "second")
+    if revised.get("route") != "behavior" or revised.get("candidate_id") == prepared.get("candidate_id"):
+        fail("public_ci_delivery_revision_failed")
+    review_pin = delivery_review(root, contract, revised)
+    review_args = ("--review", "review.json", "--expected-review-sha256", review_pin)
+    closed = operation("close", "--event-key", "third", *review_args)
+    closed_bytes = index_path.read_bytes()
+    retried = operation("close", "--event-key", "third", *review_args)
+    wrong_key = operation("close", "--event-key", "different", *review_args, codes=(1,))
+    if retried != closed or wrong_key.get("fingerprint") != "EVENT_INPUT_CONFLICT" or index_path.read_bytes() != closed_bytes:
+        fail("public_ci_delivery_close_key_binding_failed")
+    projected = operation("project")
+    if (closed.get("terminal") != "closed" or projected.get("closure_sha256") != closed.get("closure_sha256")
+            or projected.get("projection", {}).get("terminal") != "closed"):
+        fail("public_ci_delivery_projection_failed")
+    historical = operation("replay", "--event-key", "first", "--expected-candidate-sha256", prepared["candidate_id"])
+    if historical.get("candidate_id") != prepared["candidate_id"] or historical.get("historical") is not True:
+        fail("public_ci_delivery_history_failed")
+
 def main() -> None:
     stop_gate_smoke.run(SKILL)
     manifest = sge_public.load(ROOT)
@@ -99,6 +195,7 @@ def main() -> None:
         SKILL / "scripts/task_classifier.py",
         SKILL / "scripts/topology_gate.py",
         SKILL / "scripts/managed_activation.py",
+        SKILL / "scripts/workflow_delivery.py",
         SKILL / "schemas/task_classification_v2.schema.json",
         SKILL / "schemas/topology_gate_v1.schema.json",
         SKILL / "schemas/managed_activation_v1.schema.json",
@@ -166,6 +263,10 @@ def main() -> None:
         )
         if activation.get("activation_verdict") != "blocked":
             fail("public_ci_activation_fail_closed_smoke_failed")
+
+        delivery_root = tmp_root / "delivery"
+        delivery_root.mkdir()
+        delivery_smoke(delivery_root)
 
     print(
         f"public_ci_smoke:pass:compiled={len(python_files)}:runtime_closure={len(closure)}"

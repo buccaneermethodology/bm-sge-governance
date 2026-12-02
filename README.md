@@ -63,3 +63,8 @@ python3 kb/tools/render_kb.py --manifest kb/public_render_manifest_v1.json --che
 ### 非 Codex Agent 的批准来源
 
 `goal_patch.py` 默认读取 Codex 的 session provenance；这只影响需要机器验证人类批准的 Goal Patch/Scope Delta，不影响普通 SGE 任务。其他 Agent 可以提供符合 `approval_receipt_v1` 的 JSON receipt，但必须通过 `--approval-source-root` 显式指定平台管理的 trusted root。项目内由 Agent 自己写出的普通文件不会被默认信任，也不能代替人类批准；没有可验证 receipt 时，Goal Patch 必须保持 blocked。
+
+
+## 已采用项目的日常交付
+
+项目用现行授权原件明确采用 `workflow_delivery_v1` 后，可通过现有 `workflow_entry.py delivery` 运行检查、按实际变化复验、查询当前状态、绑定独立裁决并重建关闭阅读面。已有执行包继续原操作，详细用法见 [统一执行入口](.codex/skills/sge-governed-checkpoints/references/workflow-entry.md#已采用合同的交付与恢复)。

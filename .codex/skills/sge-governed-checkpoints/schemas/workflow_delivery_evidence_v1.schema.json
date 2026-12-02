@@ -1,0 +1,501 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workflow_delivery_evidence_v1.schema.json",
+  "title": "治理交付单一证据索引",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "task_id",
+    "contract_path",
+    "authority_path",
+    "baseline_inventory",
+    "artifacts",
+    "runs",
+    "events"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "workflow_delivery_evidence_v1"
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "contract_path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "authority_path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "baseline_inventory": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/version"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "runs": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/run"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "task_id",
+          "event_key",
+          "contract_sha256",
+          "authority_sha256",
+          "artifact_versions",
+          "effective_runs",
+          "original_versions",
+          "candidate_state",
+          "case_states",
+          "run_ids",
+          "candidate_id"
+        ],
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "event_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+          },
+          "contract_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "authority_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "artifact_versions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "effective_runs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "original_versions": {
+            "type": "object",
+            "required": [
+              "contract",
+              "authority"
+            ],
+            "properties": {
+              "contract": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "authority": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "candidate_state": {
+            "enum": [
+              "ready_for_review",
+              "execution_failed"
+            ]
+          },
+          "case_states": {
+            "type": "object",
+            "additionalProperties": {
+              "enum": [
+                "executed_pass",
+                "executed_fail",
+                "reused",
+                "not_run_upstream_failed"
+              ]
+            },
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "run_ids": {
+            "type": "array",
+            "minItems": 0,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "uniqueItems": true
+          },
+          "candidate_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "uniqueItems": true
+    },
+    "review": {
+      "$ref": "#/$defs/review"
+    },
+    "review_history": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/review"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "closure": {
+      "$ref": "#/$defs/closure"
+    },
+    "closure_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "closure_history": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/closure"
+      },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "dependentRequired": {
+    "closure": [
+      "closure_key",
+      "review"
+    ],
+    "closure_key": [
+      "closure"
+    ]
+  },
+  "$defs": {
+    "version": {
+      "type": "object",
+      "required": [
+        "artifact_id",
+        "path",
+        "role",
+        "source",
+        "serialization",
+        "raw_sha256",
+        "typed_sha256",
+        "storage"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        },
+        "role": {
+          "enum": [
+            "reader",
+            "behavior",
+            "authority",
+            "source",
+            "dependency",
+            "oracle",
+            "contract"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "serialization": {
+          "enum": [
+            "raw_bytes",
+            "canonical_json"
+          ]
+        },
+        "raw_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "typed_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "storage": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "raw_base64"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "inline"
+                },
+                "raw_base64": {
+                  "type": "string",
+                  "contentEncoding": "base64"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "path"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "path"
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "event_key",
+        "case_id",
+        "argv",
+        "exit_code",
+        "stdout",
+        "stderr",
+        "stdout_sha256",
+        "stderr_sha256",
+        "input_raw_sha256",
+        "candidate_id"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "event_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "case_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "argv": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "stdout": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        },
+        "stdout_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "stderr_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "input_raw_sha256": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "candidate_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "stdout_raw_base64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        },
+        "stderr_raw_base64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      },
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256",
+        "storage"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "storage": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "raw_base64"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "inline"
+                },
+                "raw_base64": {
+                  "type": "string",
+                  "contentEncoding": "base64"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "path"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "path"
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "closure": {
+      "type": "object",
+      "required": [
+        "payload",
+        "sha256"
+      ],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "required": [
+            "task_id",
+            "contract_sha256",
+            "candidate_id",
+            "review_sha256",
+            "effective_runs"
+          ],
+          "properties": {
+            "task_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "contract_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "candidate_id": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "review_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "effective_runs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

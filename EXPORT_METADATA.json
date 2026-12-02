@@ -2,12 +2,12 @@
   "schema_version": "sge_projection_metadata_v1",
   "claim_ceiling": "仅支持 maintainer local deterministic projection candidate evidence；不支持独立 Validation、批准、公开仓、远端 mutation、release 或 production。",
   "identity": {
-    "source_revision": "97fdadf2571a966a371183aec17eba784dbcc38b",
-    "manifest_revision": "66d1f39ed17c990d967a0dc8c53d801fa70e27592068c777e6908f25720bfbba",
+    "source_revision": "1949e1bc69836ed3fc7f11acc079f891db84f36a",
+    "manifest_revision": "3dd54472162e9020839ccdba9e3155fb8d6ba0764aa0e9c0629e243bd0d41167",
     "export_tool_revision": "8ec70583f1357fb20c3c7d3252d7a2c8d22f6cde3aa64abbf92185dc5b9ba4be",
-    "export_run_id": "run-20261117T022842092979Z-0087f2fd83fe",
-    "candidate_id": "sge-governance-public-candidate-v1.1.5",
-    "candidate_fingerprint": "f967962c37b0cbaedbf9fa5ea2fed4d3222c50398dd5b2004576b679ae1b367c",
+    "export_run_id": "run-20261202T154402266774Z-8a14d52923d9",
+    "candidate_id": "sge-governance-public-candidate-v1.2.0",
+    "candidate_fingerprint": "b709cf057b2cfba55addfc0814dfdef42378775894c789b11c762ab7da87cd92",
     "projection_commit": null,
     "release_tag": null
   },
@@ -28,8 +28,8 @@
       "license": "MIT",
       "provenance": "SGE core",
       "execution_context": false,
-      "bytes": 12458,
-      "sha256": "c9a69607da593f2fcca4d3b1ed57f5f024cc7e8ab5e947d185fe72e0294cb4b6"
+      "bytes": 12706,
+      "sha256": "2c3d75dddef7e48adc9dac57f0449318d99580cd7c39f1aad8a1fd702ee2931b"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/agents/openai.yaml",
@@ -235,8 +235,8 @@
       "license": "MIT",
       "provenance": "routed delta validation recipe",
       "execution_context": false,
-      "bytes": 1088,
-      "sha256": "b5c3137619620cbf7c9e2cc57b63b3ba33f5a8983cc45fea908a47667534714d"
+      "bytes": 1736,
+      "sha256": "e7b0330c8d2718c9312c5f58dc7528b2bddc66962bce7ce6982443f3220731a4"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/references/recipes/design-and-builder.md",
@@ -298,8 +298,8 @@
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 5994,
-      "sha256": "c19af40fd48508bf394753465fd199427017c9f0a09cbc830588dee5e8f886d6"
+      "bytes": 13023,
+      "sha256": "4cd7e56687d6e15ab7a8a7ecb2af83ee3c1575d82ca094eab3ed04138d08b8ae"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/requirements.txt",
@@ -455,6 +455,42 @@
       "sha256": "7bf99314f198d3930b72603bc4f247a1cf472d0f1bdaa94f2b49ba22b27d264e"
     },
     {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_evidence_v1.schema.json",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "execution_context": false,
+      "bytes": 12078,
+      "sha256": "cdab5680045608058bf990ced787dd6419a22d765a9c396cfb0d8a0f9cf9e17e"
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_policy_v1.schema.json",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "execution_context": false,
+      "bytes": 1647,
+      "sha256": "c5d84b5473eb946c5c63be7cda61f60cfb5a228891b7b8f513a3e41477ef6207"
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_review_v1.schema.json",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "execution_context": false,
+      "bytes": 2174,
+      "sha256": "313b8dc5631709b22396bd1a970f1fe48d1b7e60c7af51746f225a4154d649d4"
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_v1.schema.json",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "execution_context": false,
+      "bytes": 5061,
+      "sha256": "52f148fc2f60a722d895208c65fb5ade847998709bc816f2a86c4debbc303dfa"
+    },
+    {
       "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_finding_v1.schema.json",
       "source": "repository",
       "license": "MIT",
@@ -471,6 +507,15 @@
       "execution_context": false,
       "bytes": 8887,
       "sha256": "78d33cfe63868bc28fe14e950f8c6bd60678c272c030e07895efd4e72303642b"
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/scripts/artifact_retention.py",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "fixed workflow references and isolated file-state restoration",
+      "execution_context": false,
+      "bytes": 16163,
+      "sha256": "525aa646e45b45dbcad4b6f5113472cb6d144ceb8c4ac0d9b65f871618d6d3ff"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/scripts/capability_preflight.py",
@@ -514,8 +559,8 @@
       "license": "MIT",
       "provenance": "SGE core script",
       "execution_context": false,
-      "bytes": 47805,
-      "sha256": "c002c7b5801cbecabd1a813a5e3a4b0c9c4817a438ba1ff6d43f3cd530bd3030"
+      "bytes": 47993,
+      "sha256": "3f762b099294f106e2d8fe2d34d21f94e09f90bc083369f016f7afe6b8c53bb7"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/scripts/execution_admission.py",
@@ -644,13 +689,22 @@
       "sha256": "34e01d56dcc5c222d8965781410e6a5905a12d51a01f1af53c842211cf996c79"
     },
     {
+      "path": ".codex/skills/sge-governed-checkpoints/scripts/workflow_delivery.py",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "execution_context": false,
+      "bytes": 43487,
+      "sha256": "0106a90da811cd065c6d0a622ab6be594e2482b643badd48e8eb4d8b813984e6"
+    },
+    {
       "path": ".codex/skills/sge-governed-checkpoints/scripts/workflow_entry.py",
       "source": "repository",
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 22333,
-      "sha256": "21177e08f93e9ccf9873d93067456284f1ae39efb9642582407c4a404bb634c8"
+      "bytes": 32889,
+      "sha256": "b135603eaf927a89d7a78e3b7aceeda978bba4ca3aac7c19edc9c49c4ab80cf1"
     },
     {
       "path": ".github/workflows/candidate-checks.yml",
@@ -658,8 +712,8 @@
       "license": "MIT",
       "provenance": "dependency-free hosted CI for the exact public package",
       "execution_context": false,
-      "bytes": 682,
-      "sha256": "d553de21854519419106239bbb95ea50ab8aaf2e2846021bad9414c04cb4c637"
+      "bytes": 743,
+      "sha256": "4f67d4bc69243f1c72740232fe77b031f596266874c91b0ae93e4cbbb65ddd53"
     },
     {
       "path": "LICENSE",
@@ -685,8 +739,8 @@
       "license": "MIT",
       "provenance": "repo-local public candidate",
       "execution_context": false,
-      "bytes": 4984,
-      "sha256": "a9d6c5442ff3cf8bc87da9220c706b2b73b149890a4b7b515f6d972fe1f9dd4a"
+      "bytes": 5416,
+      "sha256": "d7b4333b6c6cb8d609821ed9468b02e52e6befda74b9e287fda81a9d60373216"
     },
     {
       "path": "docs/Agent_Setup_Prompt_CN.md",
@@ -883,8 +937,8 @@
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 4309,
-      "sha256": "1361a618891bd15a13c6a3623ed8cfacce0e8e388a421145d10c938a94ffda9e"
+      "bytes": 10150,
+      "sha256": "8ae0dc5573eedd9650983fafa74ed813660d22caec2e732481df4d458aef3b71"
     },
     {
       "path": "kb/docs/Glossary.md",
@@ -973,8 +1027,8 @@
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 3333,
-      "sha256": "654531cf2ded10f117ace7f6cbc93d5846f8fc61c5973e2e83006854a3c7f119"
+      "bytes": 8721,
+      "sha256": "6238d68d263e6617a96eaa5807eed6d24e3b268e4a6ce5c90884b1b119cfc7d3"
     },
     {
       "path": "kb/public_render_manifest_v1.json",
@@ -1009,8 +1063,8 @@
       "license": "MIT",
       "provenance": "default-deny public file inventory",
       "execution_context": false,
-      "bytes": 44608,
-      "sha256": "66d1f39ed17c990d967a0dc8c53d801fa70e27592068c777e6908f25720bfbba"
+      "bytes": 47358,
+      "sha256": "3dd54472162e9020839ccdba9e3155fb8d6ba0764aa0e9c0629e243bd0d41167"
     },
     {
       "path": "tools/public_ci_smoke.py",
@@ -1018,8 +1072,8 @@
       "license": "MIT",
       "provenance": "self-contained public package layout, compile and v1.1 runtime smoke gate",
       "execution_context": false,
-      "bytes": 7065,
-      "sha256": "34bfdc227dbfa8659d38d1f82eb56da41c98cf57bd4c3e60e81b8ea41c6c7f4f"
+      "bytes": 12751,
+      "sha256": "a11495d0abf145f2f07ce53eedea953157a3210f7160a7008b2a57604b00bcf5"
     },
     {
       "path": "tools/run_sge_loop_goal_cycle.py",
@@ -1049,15 +1103,15 @@
       "sha256": "f7aafa7a3b7669235a9ba001486d48fcb9e5b0f8bb4588444eadc1723d685c15"
     }
   ],
-  "file_set_sha256": "b4f7220de03771064fe4f5281c7938a5fd7fb4fcecd2e0a179eac45f972eb0f6",
-  "tree_sha256": "0e13a3ebcaed752c629cd1acc4cd4ad25a6377acc9fd81149a06b9c07ee7b20b",
+  "file_set_sha256": "d2b3958b81d0ba62535adceb2fe94c3e6fbef136b7c934f1b44fc82eedbf4df9",
+  "tree_sha256": "598383520929ffd76b225f694c8fca6a72213a911c812c9d62257ba381e59a73",
   "source_inventory": {
     "complete": true,
-    "entry_count": 16314,
-    "allowlisted_entry_count": 114,
-    "excluded_entry_count": 16200,
+    "entry_count": 16513,
+    "allowlisted_entry_count": 120,
+    "excluded_entry_count": 16393,
     "excluded_counts": {
-      "default_deny": 16199,
+      "default_deny": 16392,
       "source_control_metadata": 1
     },
     "private_paths_omitted_from_public_metadata": true

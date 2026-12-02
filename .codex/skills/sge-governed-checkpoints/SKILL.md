@@ -112,4 +112,4 @@ v1.1 路由只读取通用任务事实。硬触发优先；事实缺失或冲突
 
 ## 统一执行包默认路由
 
-日常准备、委派和恢复默认使用 [统一执行入口操作说明](references/workflow-entry.md) 的 `scripts/workflow_entry.py`：prepare 组包并生成原 renderer 提示，check 复验，run 只运行预声明命令，resume 重读既有现态。旧工具与独立审查、准入、Stop Gate 保留原职责。
+日常准备、委派和恢复默认使用 [统一执行入口操作说明](references/workflow-entry.md) 的 `scripts/workflow_entry.py`。项目已凭独立固定的授权原件明确采用 `workflow_delivery_v1` 时，使用 `delivery` 完成事实索引、按变化复验、恢复、裁决绑定和临时阅读投影。已有 `workflow_spec_v1` 使用原有 prepare/render/check/run/resume/replay，默认 reference_first，也可显式选择 full_evidence。文件状态 preflight/隔离 restore 单独调用。独立审查、准入、Stop Gate 保留各自权责。

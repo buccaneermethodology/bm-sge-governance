@@ -3,9 +3,13 @@
 from __future__ import annotations
 import argparse, hashlib, importlib.util, json, os, shutil, subprocess, sys, tempfile, uuid
 from pathlib import Path
+from _thread import allocate_lock
 SCRIPTS=Path(__file__).resolve().parent
 WRITE_ACTIONS={'builder','install','upgrade','release','deploy'}
 LAYERS=('design','implementation','integration','independent_validation')
+_DELIVERY_RUNTIME_LOCK = allocate_lock()
+_delivery_active_calls = 0
+_delivery_original_bytecode_flag = False
 class Rejected(ValueError):
     def __init__(self,code,detail=''):
         super().__init__(detail);self.code=code
@@ -159,12 +163,15 @@ def seal(directory):
 
 def inspect(root,bundle,current=True):
     try:
-        if read(bundle/'seal.json')!=seal(bundle):fail('BUNDLE_TAMPERED')
         m=read(bundle/'manifest.json');spec=read(bundle/'spec.json')
-        if m['schema_version']!='workflow_manifest_v1':fail('BUNDLE_TAMPERED')
-        for r in m['files']:
-            d=r['digest']
-            if d['algorithm']!='sha256' or digest(path(bundle,r['frozen_path'],True),d['serialization'])!=d['value']:fail('BUNDLE_TAMPERED')
+        if m['schema_version']=='workflow_manifest_v2':
+            retention().references(root,bundle,m)
+        elif m['schema_version']=='workflow_manifest_v1':
+            if read(bundle/'seal.json')!=seal(bundle):fail('BUNDLE_TAMPERED')
+            for r in m['files']:
+                d=r['digest']
+                if d['algorithm']!='sha256' or digest(path(bundle,r['frozen_path'],True),d['serialization'])!=d['value']:fail('BUNDLE_TAMPERED')
+        else:fail('BUNDLE_TAMPERED')
         if current:
             for r in m['files']:
                 if r['role']=='background':continue
@@ -177,7 +184,7 @@ def inspect(root,bundle,current=True):
         raise
     except (ValueError,OSError,KeyError,TypeError) as exc:fail('BUNDLE_TAMPERED',str(exc))
 
-def prepare(root,req):
+def prepare_full(root,req):
     spec=read(path(root,req['spec'],True));task,card,ctx=validate_inputs(root,spec)
     out=path(root,req['out']);files=records(root,req['spec'],spec,card,ctx,out)
     identity=sha(canonical({'spec':spec,'files':files}));out.parent.mkdir(parents=True,exist_ok=True)
@@ -210,6 +217,116 @@ def prepare(root,req):
     finally:
         if stage is not None:shutil.rmtree(stage)
         lock.unlink(missing_ok=True)
+
+def retention():
+    return legacy('artifact_retention')
+
+def frozen_entity(root,bundle,ref):
+    if 'storage_ref' in ref:
+        storage=ref['storage_ref'];return path(path(root,storage['bundle']),storage['path'],True)
+    return path(bundle,ref['frozen_path'],True)
+
+def prepare(root,req):
+    mode=req.get('evidence_mode','reference_first')
+    if mode=='full_evidence':return prepare_full(root,req)
+    if mode!='reference_first':fail('EVIDENCE_MODE_INVALID')
+    spec=read(path(root,req['spec'],True));task,card,ctx=validate_inputs(root,spec)
+    out=path(root,req['out']);files=records(root,req['spec'],spec,card,ctx,out)
+    # v2不按path合并不同的显式binding角色；完整用途原件仍在spec/card。
+    bindings=list(spec.get('bindings',[]))+[{'path':h['path'],'role':'background' if h['purpose']=='background' else 'source','serialization':'raw_bytes'} for h in spec.get('history_refs',[])]
+    present={(r['path'],r['role'],r['digest']['serialization']) for r in files}
+    for binding in bindings:
+        p=path(root,binding['path'],True);key=(p.relative_to(root).as_posix(),binding['role'],binding['serialization'])
+        if key not in present:
+            files.append({'path':key[0],'role':key[1],'digest':{'algorithm':'sha256','serialization':key[2],'value':digest(p,key[2])}});present.add(key)
+    # 独立裁决如已被当前 spec 引用，保留实际原件；不从存在推断其有效。
+    known={(r['path'],r['role']) for r in files}
+    for raw in spec.get('reviews',[]):
+        p=path(root,raw,True)
+        if p.is_relative_to(out):fail('BUNDLE_INPUT_OVERLAP')
+        if (raw,'independent_review') not in known:
+            files.append({'path':raw,'role':'independent_review','digest':{'algorithm':'sha256','serialization':'raw_bytes','value':sha(p.read_bytes())}})
+            known.add((raw,'independent_review'))
+    files.sort(key=lambda r:r['path'])
+    for i,r in enumerate(files):
+        r.update(frozen_path=f'{i:x}',raw_sha256=sha(path(root,r['path'],True).read_bytes()),
+                 source='@path',use='bind')
+    # canonical_json允许仅排版等价时复用旧原件；历史raw摘要仍保留在manifest。
+    identity_files=[{k:v for k,v in r.items() if not(k=='raw_sha256' and r['digest']['serialization']=='canonical_json')} for r in files]
+    identity=sha(canonical({'policy':'reference_first','spec':spec,'files':identity_files}))
+    # 复用现有 manifest，不新增并行 registry。返回 canonical 包而非新 alias。
+    if out.exists():
+        m,_=inspect(root,out,False)
+        if m.get('schema_version')!='workflow_manifest_v2' or m['input_identity']!=identity:fail('BUNDLE_CONFLICT')
+        return {'verdict':'pass','bundle':out.relative_to(root).as_posix()}
+    for candidate in sorted(root.rglob('manifest.json')):
+        if '.git' in candidate.parts or any('.stage-' in part for part in candidate.parts):continue
+        try:m=read(candidate)
+        except (OSError,ValueError):continue
+        if isinstance(m,dict) and m.get('schema_version')=='workflow_manifest_v2' and m.get('input_identity')==identity and m.get('task_id')==spec['task_id']:
+            inspect(root,candidate.parent,False)
+            return {'verdict':'pass','bundle':candidate.parent.relative_to(root).as_posix()}
+    shared={}
+    if req.get('base_bundle'):
+        base=path(root,req['base_bundle']);bm,_=inspect(root,base,False)
+        if bm['task_id']!=spec['task_id']:fail('REFERENCE_TASK_MISMATCH')
+        for r,p in retention().references(root,base):
+            # 指向最终持有实体的包，避免每个新角色延长引用链。
+            storage=r.get('storage_ref') or {'bundle':base.relative_to(root).as_posix(),'path':r['frozen_path']}
+            shared.setdefault(sha(p.read_bytes()),storage)
+    out.parent.mkdir(parents=True,exist_ok=True)
+    lock=out.parent/('.'+out.name+'.prepare-lock')
+    try:fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    except FileExistsError:fail('PREPARE_BUSY')
+    stage=None
+    try:
+        os.close(fd)
+        if out.exists():fail('BUNDLE_CONFLICT')
+        stage=Path(tempfile.mkdtemp(prefix='.'+out.name+'.stage-',dir=out.parent))
+        for r in files:
+            if r['path']==req['spec']:r['frozen_path']='spec.json'
+            elif r['path']==spec['card_template']:r['frozen_path']='card.json'
+            # 小原件保留本地，避免仅数十字节正文引入较长共享定位及后续供给检查。
+            if r['frozen_path'] not in {'spec.json','card.json'} and r['raw_sha256'] in shared and path(root,r['path'],True).stat().st_size>=1024:
+                r['storage_ref']=dict(shared[r['raw_sha256']]);del r['frozen_path']
+            else:
+                dest=stage/r['frozen_path'];dest.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(path(root,r['path'],True),dest)
+                if sha(dest.read_bytes())!=r['raw_sha256']:fail('BINDING_DRIFT',r['path'])
+        write(stage/'manifest.json',{'schema_version':'workflow_manifest_v2','task_id':spec['task_id'],
+            'input_identity':identity,'lane_role':card['role'],'files':files})
+        write(stage/'seal.json',seal(stage))
+        if req.get('failpoint')=='before_publish':fail('PREPARE_INTERRUPTED')
+        for r in files:
+            if r['role']!='background' and sha(path(root,r['path'],True).read_bytes())!=r['raw_sha256']:fail('BINDING_DRIFT',r['path'])
+        stage.rename(out);stage=None
+        return {'verdict':'pass','bundle':out.relative_to(root).as_posix()}
+    finally:
+        if stage is not None:shutil.rmtree(stage)
+        lock.unlink(missing_ok=True)
+
+def render(root,bundle):
+    inspect(root,bundle)
+    card=read(bundle/'card.json')
+    renderer=legacy('lane_task_card') if SCRIPTS.is_relative_to(root) else legacy('lane_task_card',root)
+    return {'verdict':'pass','prompt':renderer.render_card(bundle/'card.json',card,repo_root=root)}
+
+def resume_summary(result):
+    """默认输出动作摘要；full 保留原详表。计算、现态重读和裁决均不缓存。"""
+    budget=result['review_budget']
+    result=dict(result,review_budget={k:budget[k] for k in ('status','counted_attempts','next_attempt','admission_granted') if k in budget})
+    result['review_budget']['history_complete']='unknown'
+    if not budget.get('counted_attempts'):
+        result['review_budget'].pop('counted_attempts',None);result['review_budget'].pop('next_attempt',None)
+        if budget.get('status')=='allowed_by_supplied_history':result['review_budget']='unknown_host_history'
+    if all(value=='unknown' for value in result['layers'].values()):result.pop('layers')
+    for name in ('findings','state_source_status','ready_work_units'):
+        if not result.get(name):result.pop(name,None)
+    # 缺源时显式保留空 ready，不能把 unknown 隐藏成可派发工作。
+    if result['next_action']=='inspect_state_sources':result['ready_work_units']=[]
+    for name in ('review_rounds','unproven_done_work_units','state_source_observations','snapshot_comparison'):
+        if not result.get(name):result.pop(name,None)
+    return result
 
 def evidence(root,refs):
     try:return bool(refs) and all(digest(path(root,r['path'],True),r['serialization'])==r['sha256'] for r in refs)
@@ -259,7 +376,7 @@ def resume(root,bundle,m,spec):
         observation={'path':ref.get('path'),'pointer':ref.get('pointer'),'sha256':None};observations.append(observation)
         try:
             p=path(root,ref['path'],True)
-            if frozen:p=path(bundle,next(r for r in m['files'] if r['path']==ref['path'])['frozen_path'],True)
+            if frozen:p=frozen_entity(root,bundle,next(r for r in m['files'] if r['path']==ref['path']))
             x=read(p);observation['sha256']=sha(p.read_bytes())
             if not isinstance(x,dict):fail('SOURCE_TYPE_INVALID')
             if x.get('task_id')!=ref.get('expected_task_id') or x.get('task_id')!=spec['task_id']:fail('SOURCE_TASK_MISMATCH')
@@ -308,13 +425,40 @@ def resume(root,bundle,m,spec):
         'review_budget':legacy('review_budget_preflight').evaluate_budget(values['review_budget']),'state_source_status':statuses,
         'state_source_observations':observations,'snapshot_comparison':comparison,'next_action':action}
 
+def execute_delivery(request):
+    global _delivery_active_calls, _delivery_original_bytecode_flag
+
+    # Lazy imports can occur until the last concurrent request finishes.
+    with _DELIVERY_RUNTIME_LOCK:
+        if _delivery_active_calls == 0:
+            _delivery_original_bytecode_flag = sys.dont_write_bytecode
+            sys.dont_write_bytecode = True
+        _delivery_active_calls += 1
+    try:
+        # The dynamic loader publishes the module before executing it.
+        with _DELIVERY_RUNTIME_LOCK:
+            runtime = legacy("workflow_delivery")
+        return runtime.execute(request)
+    finally:
+        with _DELIVERY_RUNTIME_LOCK:
+            _delivery_active_calls -= 1
+            if _delivery_active_calls == 0:
+                sys.dont_write_bytecode = _delivery_original_bytecode_flag
+
+
 def execute(request):
+    if request.get("op") == "delivery":
+        return execute_delivery(request)
     try:
         root=Path(request['repo']).resolve(strict=True)
         if not Path(request['repo']).is_absolute() or not root.is_dir():fail('REPO_INVALID')
         op=request['op']
         if op=='prepare':return prepare(root,request)
+        if op=='preflight':return retention().preflight(root,request)
+        if op=='restore':return retention().restore(root,request)
         bundle=path(root,request['bundle'])
+        if op=='render':return render(root,bundle)
+        if op=='replay':return retention().replay(root,bundle)
         if op=='run':
             _,spec=inspect(root,bundle,False);name=request.get('command')
             if name not in spec['commands']:fail('COMMAND_UNKNOWN')
@@ -334,17 +478,47 @@ def execute(request):
             return dict(result,receipt=receipt.relative_to(root).as_posix())
         if op=='check':inspect(root,bundle);return {'verdict':'pass'}
         if op=='resume':
-            m,spec=inspect(root,bundle,False);return resume(root,bundle,m,spec)
+            m,spec=inspect(root,bundle,False);result=resume(root,bundle,m,spec)
+            return resume_summary(result) if m['schema_version']=='workflow_manifest_v2' and request.get('response_detail','summary')=='summary' else result
         fail('OPERATION_INVALID')
     except Rejected as exc:return {'verdict':'blocked','fingerprint':exc.code,'detail':str(exc)}
-    except (ValueError,OSError,KeyError,TypeError,IndexError,AttributeError) as exc:return {'verdict':'blocked','fingerprint':'INPUT_INVALID','detail':str(exc)}
+    except (ValueError,OSError,KeyError,TypeError,IndexError,AttributeError) as exc:
+        code=getattr(exc,'code','INPUT_INVALID')
+        return {'verdict':'error' if code=='ENVIRONMENT_UNICODE_ALIAS' else 'blocked','fingerprint':code,'detail':str(exc)}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);subs=p.add_subparsers(dest='op',required=True)
-    for op in ('prepare','check','run','resume'):
+    for op in ('prepare','check','run','resume','render','replay','preflight','restore'):
         cmd=subs.add_parser(op);cmd.add_argument('--repo',required=True)
+        if op=='preflight':
+            cmd.add_argument('--affected-path',dest='affected_paths',action='append',default=[])
+            cmd.add_argument('--request-json');continue
+        if op=='restore':
+            cmd.add_argument('--snapshot-json',required=True);cmd.add_argument('--target',required=True);continue
         for key in (('spec','out') if op=='prepare' else ('bundle',)):cmd.add_argument('--'+key,required=True)
+        if op=='prepare':
+            cmd.add_argument('--evidence-mode',choices=('reference_first','full_evidence'),default='reference_first');cmd.add_argument('--base-bundle')
+        if op=='resume':cmd.add_argument('--response-detail',choices=('summary','full'),default='summary')
         if op=='run':
             for key in ('command','checkpoint','action','target'):cmd.add_argument('--'+key,required=True)
-    result=execute(vars(p.parse_args()));print(json.dumps(result,ensure_ascii=False,sort_keys=True));return 0 if result['verdict']=='pass' else 1
+    delivery = subs.add_parser("delivery", help="运行已由项目明示采纳的交付合同")
+    for key in ("repo", "contract", "operation", "authority", "expected-authority-sha256"):
+        delivery.add_argument("--" + key, required=True)
+    for key in ("event-key", "review", "expected-review-sha256", "expected-candidate-sha256", "response-detail"):
+        delivery.add_argument("--" + key)
+    try:
+        request=vars(p.parse_args())
+    except SystemExit as exc:
+        if exc.code == 2 and sys.argv[1:2] == ["delivery"]:
+            print('{"fingerprint":"INPUT_INVALID","verdict":"blocked"}')
+            return 1
+        raise
+    if request["op"] == "delivery":
+        result = execute(request)
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+        return 0 if result["verdict"] == "pass" else 1
+    if request.get('request_json'):
+        extra=read(Path(request.pop('request_json')));repo=request['repo'];request.update(extra,op='preflight',repo=repo)
+    if request.get('snapshot_json'):request['snapshot']=read(Path(request.pop('snapshot_json')))
+    result=execute(request);print(json.dumps(result,ensure_ascii=False,sort_keys=True));return 0 if result['verdict']=='pass' else 1
 if __name__=='__main__':raise SystemExit(main())

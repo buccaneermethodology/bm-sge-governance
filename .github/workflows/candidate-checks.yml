@@ -2,7 +2,8 @@ name: candidate-checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/sp-021-product-base"]
+    tags: ["v1.2.0"]
   pull_request:
     branches: [main]
 
@@ -19,7 +20,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install Stop Gate dependency
+      - name: Install governance runtime dependencies
         run: python3 -m pip install -r .codex/skills/sge-governed-checkpoints/requirements.txt
       - name: Public candidate doctor
         run: python3 tools/sge_public.py doctor

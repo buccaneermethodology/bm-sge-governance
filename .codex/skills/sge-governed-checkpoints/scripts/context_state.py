@@ -669,6 +669,11 @@ def _snapshot_structure_errors(snapshot: Any) -> list[str]:
     return sorted(set(errors))
 
 
+def inventory_drift_paths(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
+    """Return actual path additions, removals or changed observations."""
+    return sorted(path for path in baseline.keys() | current.keys() if baseline.get(path) != current.get(path))
+
+
 def _path_declared(path: str, delta_read_set: Sequence[str]) -> bool:
     for pattern in delta_read_set:
         if pattern.endswith("/") and path.startswith(pattern):
@@ -791,11 +796,7 @@ def compare_snapshots(
         add("snapshot_structure_invalid", error=str(exc))
         old_inventory = {}
         new_inventory = {}
-    drift_paths = sorted(
-        path
-        for path in set(old_inventory) | set(new_inventory)
-        if old_inventory.get(path) != new_inventory.get(path)
-    )
+    drift_paths = inventory_drift_paths(old_inventory, new_inventory)
     outside_delta = [path for path in drift_paths if not _path_declared(path, delta_read_set)]
     if outside_delta:
         add("final_diff_outside_delta_read_set", paths=outside_delta)
