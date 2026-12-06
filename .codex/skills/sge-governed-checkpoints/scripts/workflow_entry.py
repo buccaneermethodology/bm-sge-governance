@@ -504,7 +504,8 @@ def main():
     delivery = subs.add_parser("delivery", help="运行已由项目明示采纳的交付合同")
     for key in ("repo", "contract", "operation", "authority", "expected-authority-sha256"):
         delivery.add_argument("--" + key, required=True)
-    for key in ("event-key", "review", "expected-review-sha256", "expected-candidate-sha256", "response-detail"):
+    for key in ("event-key", "review", "expected-review-sha256", "expected-candidate-sha256", "response-detail",
+                "kb-delta-input", "expected-kb-delta-input-sha256"):
         delivery.add_argument("--" + key)
     try:
         request=vars(p.parse_args())

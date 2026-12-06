@@ -3,7 +3,7 @@ name: candidate-checks
 on:
   push:
     branches: [main, "codex/sp-021-product-base"]
-    tags: ["v1.2.0"]
+    tags: ["v1.2.0", "v1.3.0"]
   pull_request:
     branches: [main]
 

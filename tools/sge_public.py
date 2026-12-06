@@ -19,6 +19,7 @@ import re
 import shutil
 import stat
 import subprocess
+import unicodedata
 import uuid
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
@@ -31,12 +32,43 @@ INSTALL_RECORD_NAME = ".sge-governance-install.json"
 BACKUP_ROOT_NAME = ".sge-backups"
 TRASH_ROOT_NAME = ".sge-trash"
 
-_ABSOLUTE_PRIVATE_PATH = re.compile(
-    r"(?:^|[\s\"'`(])/(?:Users|home|private/var)/[^\s\"'`)]*"
-    r"|(?:^|[\s\"'`(])[A-Za-z]:[\\/][^\s\"'`)]*"
-    r"|file://(?:/|[A-Za-z]:)",
-    re.IGNORECASE,
-)
+_PRIVATE_PATH_ROOT = re.compile(r"(?=/(?:Users|home|private/var)/|[A-Za-z]:[\\/])", re.IGNORECASE)
+_LOCAL_FILE_URI = re.compile(r"file://(?:/|[A-Za-z]:)", re.IGNORECASE)
+_ORDINARY_URL_START = re.compile(r"([A-Za-z][A-Za-z0-9+.-]+)://")
+_PATH_CONTINUATION = frozenset("_./\\~%+-")
+_URL_DELIMITERS = frozenset("\"'`<>()[]{}")
+
+
+def _has_private_absolute_path(text: str) -> bool:
+    """Recognize existing private roots without decoding raw text."""
+    if _LOCAL_FILE_URI.search(text):
+        return True
+
+    def url_end(char: str) -> bool:
+        return (char.isspace() or char in _URL_DELIMITERS
+                or (not char.isascii() and unicodedata.category(char).startswith("P")))
+
+    url_spans = []
+    for match in _ORDINARY_URL_START.finditer(text):
+        first = match.end()
+        if (match.group(1).lower() == "file" or first == len(text)
+                or text[first] in "/?#" or url_end(text[first])):
+            continue
+        end = first
+        while end < len(text) and not url_end(text[end]):
+            end += 1
+        url_spans.append((match.start(), end))
+
+    for match in _PRIVATE_PATH_ROOT.finditer(text):
+        position = match.start()
+        if any(start <= position < end for start, end in url_spans):
+            continue
+        if position == 0:
+            return True
+        previous = text[position - 1]
+        if previous not in _PATH_CONTINUATION and unicodedata.category(previous)[0] not in "LMN":
+            return True
+    return False
 _PRIVATE_CREDENTIAL = re.compile(
     r"-----BEGIN\s+(?:RSA\s+|OPENSSH\s+|EC\s+|DSA\s+)?PRIVATE KEY-----"
     r"|\b(?:ghp|github_pat|xox[baprs]|sk)-[A-Za-z0-9_-]{16,}\b"
@@ -280,7 +312,7 @@ def _content_failure(data: bytes) -> str | None:
     if data.startswith(b"version https://git-lfs.github.com/spec/v1") and _LFS_POINTER.fullmatch(data.strip() + b"\n"):
         return "lfs_pointer_forbidden"
     text = data.decode("utf-8")
-    if _ABSOLUTE_PRIVATE_PATH.search(text):
+    if _has_private_absolute_path(text):
         return "private_identity_or_absolute_path_residue"
     if _PRIVATE_CREDENTIAL.search(text):
         return "credential_residue"
@@ -492,7 +524,7 @@ def validate(data: dict[str, Any], source_root: Path | str | None = None) -> set
                 _fail("identity_or_private_residue", f"{path}:absolute_home_path")
             _fail(failure, path)
         text = raw.decode("utf-8")
-        if policy.get("reject_absolute_home_paths") and _ABSOLUTE_PRIVATE_PATH.search(text):
+        if policy.get("reject_absolute_home_paths") and _has_private_absolute_path(text):
             _fail("identity_or_private_residue", f"{path}:absolute_home_path")
         if policy.get("reject_private_execution_directories") and PurePosixPath(path).parts[0] in {"Dashboard", ".git"}:
             _fail("private_surface_forbidden", path)

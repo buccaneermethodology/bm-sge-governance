@@ -31,7 +31,7 @@ RUN_FIELDS = (
     "event_key", "case_id", "argv", "exit_code", "stdout_sha256", "stderr_sha256", "input_raw_sha256",
 )
 REVIEW_STATES = {"pass": "accepted", "partial": "partial", "fail": "failed", "bounded_exception": "bounded_exception"}
-OPERATIONS = {"prepare", "resume", "revise", "review", "close", "project", "replay"}
+OPERATIONS = {"prepare", "resume", "revise", "review", "close", "project", "replay", "kb-check"}
 KEYED = {"prepare", "revise", "close", "replay"}
 WITH_REVIEW = {"review", "close"}
 WRITING = {"prepare", "revise", "review", "close"}
@@ -229,6 +229,10 @@ def arguments(request):
     require(has_review == (operation in WITH_REVIEW), "INPUT_INVALID", "review")
     if has_review:
         require(request["review"] is not None and is_sha(request["expected_review_sha256"]), "INPUT_INVALID", "review")
+    has_kb_input = request["kb_delta_input"] is not None or request["expected_kb_delta_input_sha256"] is not None
+    if has_kb_input:
+        require(operation in {"kb-check", "close"} and isinstance(request["kb_delta_input"], str)
+                and is_sha(request["expected_kb_delta_input_sha256"]), "KB_DELTA_INPUT_INVALID")
     if operation == "replay":
         require(is_sha(request["expected_candidate_sha256"]), "INPUT_INVALID", "candidate pin")
         require(request["response_detail"] in {None, "summary", "full"}, "INPUT_INVALID", "response detail")
@@ -246,6 +250,257 @@ def verify_adoption(contract, policy, authority_name, contract_sha):
             and policy.get("contract_sha256") == contract_sha
             and policy["task_id"] == contract["task_id"] and policy["producer"] == contract["producer"],
             "ADOPTION_CONFLICT")
+
+
+SCOPE_ID = "sge:kb-delta-scope"
+SCOPE_SCHEMA = "sge_kb_delta_scope_v1"
+INPUT_SCHEMA = "sge_kb_delta_input_v1"
+COMMIT_ID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+KB_INPUT_ROLES = ("record", "intake", "review")
+
+
+def kb_environment():
+    # Git discovery and Python imports must not follow a caller's overrides.
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("GIT_", "PYTHON"))}
+    env.update(PATH=os.defpath, GIT_OPTIONAL_LOCKS="0", GIT_NO_REPLACE_OBJECTS="1",
+               GIT_LITERAL_PATHSPECS="1", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               PYTHONDONTWRITEBYTECODE="1")
+    return env
+
+
+def kb_command(argv, root, fingerprint, timeout):
+    try:
+        return subprocess.run(argv, cwd=root, env=kb_environment(), shell=False,
+                              capture_output=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        raise DeliveryError(fingerprint, str(exc)) from exc
+
+
+def kb_json(raw, fingerprint):
+    try:
+        return exact_json(raw)
+    except (ValueError, UnicodeError) as exc:
+        raise DeliveryError(fingerprint, "无效的 JSON 数据") from exc
+
+
+def kb_pin(locator, fingerprint):
+    path = Path(locator["path"])
+    try:
+        require(path.is_absolute() and path.resolve(strict=True).as_posix() == locator["path"],
+                fingerprint, locator["path"])
+        raw = raw_file(path, fingerprint)
+    except (OSError, RuntimeError) as exc:
+        raise DeliveryError(fingerprint, locator["path"]) from exc
+    require(sha(raw) == locator["sha256"], fingerprint, locator["path"])
+    return raw
+
+
+def kb_names(raw):
+    return {os.fsdecode(name) for name in raw.split(b"\0") if name}
+
+
+def kb_in_scope(path, roots):
+    return any(path == root or path.startswith(root + "/") for root in roots)
+
+
+class KBDelta:
+    """Bind and run the project-approved KB Builder against the live candidate."""
+
+    def __init__(self, root, contract, policy, declaration, contract_name, control_paths):
+        self.root = root
+        self.task = contract["task_id"]
+        self.adapter = policy.get("kb_delta")
+        # Only declared control files may sit outside the final Git candidate.
+        # Contract-local case fixtures are controls only in a dedicated subtree.
+        contract_dir = Path(contract_name).parent.as_posix()
+        self.control_paths = {contract_name, contract["adoption"]["path"], contract["evidence_index"],
+                              *policy["review_paths"]}
+        if contract_dir != ".":
+            self.control_paths |= {path for path in control_paths if kb_in_scope(path, [contract_dir])}
+        require(declaration is not None and declaration["role"] == "contract",
+                "KB_DELTA_SCOPE_INVALID", SCOPE_ID)
+        self.scope_path = governed_path(root, declaration["path"])
+        self.control_paths.add(declaration["path"])
+        scope_raw = raw_file(self.scope_path, "KB_DELTA_SCOPE_INVALID")
+        self.scope_sha = sha(scope_raw)
+        if self.adapter is not None:
+            require(self.scope_sha == self.adapter["scope_sha256"], "KB_DELTA_SCOPE_DRIFT",
+                    declaration["path"])
+        self.scope = shaped(scope_raw, SCOPE_SCHEMA, "KB_DELTA_SCOPE_INVALID")
+        self.baseline = self.scope["baseline"]
+        self.workspace_paths = sorted(self.scope.get("workspace_paths", []))
+        for path in self.workspace_paths:
+            require(path != ".", "KB_DELTA_SCOPE_INVALID", path)
+            governed_path(root, path)
+        require(not any(kb_in_scope(path, self.workspace_paths) for path in self.control_paths
+                        if path == contract["evidence_index"] or path in policy["review_paths"]),
+                "KB_DELTA_SCOPE_INVALID", "生成的索引和独立裁决不能进入工作树候选")
+
+    def verify_adapter(self):
+        require(self.adapter is not None, "KB_DELTA_ADAPTER_NOT_CONFIGURED")
+        adapter = self.adapter
+        files = [adapter["entrypoint"], adapter["result_schema"], *adapter["dependencies"]]
+        names = [ref["path"] for ref in files]
+        entry = Path(adapter["entrypoint"]["path"])
+        contracts = entry.parent.parent / "references" / "contracts"
+        schema_paths = {name: str(contracts / f"kb-delta-{name}-v1.schema.json")
+                        for name in (*KB_INPUT_ROLES, "result")}
+        require(len(names) == len(set(names)) and adapter["result_schema"]["path"] == schema_paths["result"]
+                and all(schema_paths[name] in names for name in KB_INPUT_ROLES),
+                "KB_DELTA_ADAPTER_CONFIG_INVALID", "重复依赖或未固定 KB Builder 1.0 实际读取的全部 schema")
+        renderer = adapter["render_check"]
+        require(Path(renderer[0]).is_absolute() and renderer[1] in
+                {ref["path"] for ref in adapter["dependencies"]} and
+                adapter["entrypoint"]["path"].endswith(".py") and
+                all("\0" not in word for word in renderer), "KB_DELTA_ADAPTER_CONFIG_INVALID",
+                "渲染解释器或脚本未定位")
+        require(Path(renderer[0]).is_file() and os.access(renderer[0], os.X_OK),
+                "KB_DELTA_ADAPTER_UNAVAILABLE", renderer[0])
+        result_schema = None
+        for ref in files:
+            raw = kb_pin(ref, "KB_DELTA_ADAPTER_UNAVAILABLE")
+            if ref == adapter["result_schema"]:
+                result_schema = raw
+        from jsonschema import Draft202012Validator
+        from jsonschema.exceptions import SchemaError
+        try:
+            shape = kb_json(result_schema, "KB_DELTA_ADAPTER_CONFIG_INVALID")
+            Draft202012Validator.check_schema(shape)
+        except SchemaError as exc:
+            raise DeliveryError("KB_DELTA_ADAPTER_CONFIG_INVALID", "KB Builder 结果 schema 不合法") from exc
+        # The published result is self-contained. It may not resolve outside resources.
+        def local_refs(value):
+            if isinstance(value, dict):
+                return all((key not in {"$ref", "$dynamicRef"} or isinstance(item, str) and item.startswith("#"))
+                           and local_refs(item) for key, item in value.items())
+            return not isinstance(value, list) or all(map(local_refs, value))
+
+        require(isinstance(shape, dict) and local_refs(shape), "KB_DELTA_ADAPTER_CONFIG_INVALID",
+                "KB Builder 结果 schema 必须自包含")
+        return Draft202012Validator(shape)
+
+    def call_adapter(self, args):
+        argv = [sys.executable, "-B", "-I", self.adapter["entrypoint"]["path"], *args]
+        return argv, kb_command(argv, self.root, "KB_DELTA_ADAPTER_UNAVAILABLE", 240)
+
+    def git(self, *args):
+        run = kb_command(["git", "-c", "core.fsmonitor=false", "-C", str(self.root), *args],
+                         self.root, "KB_DELTA_SNAPSHOT_INVALID", 60)
+        require(run.returncode == 0, "KB_DELTA_SNAPSHOT_INVALID", args[0])
+        return run.stdout
+
+    def snapshot(self):
+        scope = governed_path(self.root, self.scope_path.relative_to(self.root).as_posix())
+        require(sha(raw_file(scope, "KB_DELTA_SCOPE_INVALID")) == self.scope_sha,
+                "KB_DELTA_SCOPE_DRIFT", self.scope_path.name)
+        require(os.fsdecode(self.git("rev-parse", "--show-toplevel").rstrip(b"\n")) == str(self.root),
+                "KB_DELTA_SNAPSHOT_INVALID", "repo 必须是实际 Git 根")
+        head = self.git("rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+        require(COMMIT_ID.fullmatch(head) and self.git("rev-parse", "--verify", self.baseline + "^{commit}")
+                .decode().strip() == self.baseline, "KB_DELTA_SNAPSHOT_INVALID", "Git 基线或 HEAD 无效")
+        require(all(entry[:1] == entry[:1].upper() and not entry.startswith(b"S ")
+                    for entry in self.git("ls-files", "-v", "-z").split(b"\0")), "KB_DELTA_SNAPSHOT_INVALID",
+                "Git 索引包含忽略工作树变化的标志")
+        untracked = kb_names(self.git("ls-files", "--others", "--exclude-standard", "-z")) - self.control_paths
+        diff_options = ("--no-ext-diff", "--no-textconv", "--ignore-submodules=none",
+                        "--no-renames", "--name-only", "-z")
+        unstaged = kb_names(self.git("diff", *diff_options, "--"))
+        staged = kb_names(self.git("diff", *diff_options, "--cached", "--"))
+        committed = kb_names(self.git("diff", *diff_options, self.baseline, head, "--"))
+        if self.workspace_paths:
+            observed = committed | unstaged | staged | untracked
+            require(all(kb_in_scope(path, self.workspace_paths) for path in observed),
+                    "KB_DELTA_SNAPSHOT_INVALID", "工作树范围遗漏 Git 变更")
+            self.verify_adapter()
+            args = ["--repo", str(self.root), "--snapshot", "--baseline", self.baseline]
+            for path in self.workspace_paths:
+                args.extend(("--workspace-path", path))
+            _, run = self.call_adapter(args)
+            self.verify_adapter()
+            require(run.returncode == 0, "KB_DELTA_SNAPSHOT_INVALID", run.stderr.decode(errors="replace"))
+            snap = kb_json(run.stdout, "KB_DELTA_SNAPSHOT_INVALID")
+            require(isinstance(snap, dict) and set(snap) ==
+                    {"schema_version", "baseline", "candidate", "paths", "changed_paths"} and
+                    snap["schema_version"] == self.adapter["version"] and snap["baseline"] == self.baseline and
+                    snap["paths"] == self.workspace_paths and isinstance(snap["candidate"], str) and
+                    re.fullmatch(r"worktree:[0-9a-f]{64}", snap["candidate"]) and
+                    isinstance(snap["changed_paths"], list) and
+                    all(isinstance(path, str) and logical_name(path) and kb_in_scope(path, self.workspace_paths)
+                        for path in snap["changed_paths"]) and
+                    snap["changed_paths"] == sorted(set(snap["changed_paths"])),
+                    "KB_DELTA_SNAPSHOT_INVALID", "KB Builder 工作树快照身份无效")
+            candidate, paths, mode = snap["candidate"], snap["changed_paths"], "workspace"
+        else:
+            require(not (unstaged or staged or untracked), "KB_DELTA_SNAPSHOT_INVALID",
+                    "提交模式要求干净的已跟踪内容和已声明的控制文件")
+            candidate, paths, mode = head, sorted(committed), "commit"
+        body = {"mode": mode, "baseline": self.baseline, "candidate": candidate, "head": head,
+                "paths": paths, "workspace_paths": self.workspace_paths,
+                "impact_domains": sorted(self.scope["impact_domains"])}
+        return dict(body, diff_sha256=sha(canonical(body)))
+
+    def run(self, locator, snapshot):
+        validator = self.verify_adapter()
+        require(locator is not None, "KB_DELTA_INPUT_MISSING")
+        raw = kb_pin(locator, "KB_DELTA_INPUT_INVALID")
+        inputs = shaped(raw, INPUT_SCHEMA, "KB_DELTA_INPUT_INVALID")
+        files = [Path(ref["path"]) for ref in (locator, *(inputs[role] for role in KB_INPUT_ROLES))]
+        require(len(files) == len(set(files)) and not any(
+                    path in {Path(ref["path"]) for ref in [self.adapter["entrypoint"],
+                             self.adapter["result_schema"], *self.adapter["dependencies"]]} for path in files),
+                "KB_DELTA_INPUT_INVALID", "原件路径或用途重叠")
+        source = {role: kb_pin(inputs[role], "KB_DELTA_INPUT_INVALID") for role in KB_INPUT_ROLES}
+        intake = kb_json(source["intake"], "KB_DELTA_INPUT_INVALID")
+        require(isinstance(intake, dict) and isinstance(intake.get("workspace_paths"), list) and
+                all(isinstance(path, str) for path in intake["workspace_paths"]) and
+                sorted(intake["workspace_paths"]) == self.workspace_paths,
+                "KB_DELTA_INPUT_INVALID", "待验 intake 与可信工作树范围不同")
+        args = ["--repo", str(self.root)]
+        for role in KB_INPUT_ROLES:
+            args.extend(("--" + role, inputs[role]["path"]))
+        args.extend(("--task-key", self.task, "--baseline", self.baseline, "--candidate", snapshot["candidate"],
+                     "--intake-sha256", inputs["intake"]["sha256"], "--review-sha256",
+                     inputs["review"]["sha256"], "--render-check", *self.adapter["render_check"]))
+        argv, process = self.call_adapter(args)
+        for role in KB_INPUT_ROLES:
+            kb_pin(inputs[role], "KB_DELTA_INPUT_INVALID")
+        kb_pin(locator, "KB_DELTA_INPUT_INVALID")
+        self.verify_adapter()
+        require(self.snapshot() == snapshot, "KB_DELTA_SNAPSHOT_DRIFT")
+        require(process.returncode in {0, 1}, "KB_DELTA_ADAPTER_UNAVAILABLE",
+                process.stderr.decode(errors="replace"))
+        result = kb_json(process.stdout, "KB_DELTA_RESULT_INVALID")
+        try:
+            shape_ok = validator.is_valid(result)
+        except Exception as exc:
+            raise DeliveryError("KB_DELTA_RESULT_INVALID", "KB Builder 结果无法校验") from exc
+        require(shape_ok and isinstance(result, dict) and
+                (result.get("schema_version"), result.get("task_key"), result.get("baseline"), result.get("candidate"))
+                == (self.adapter["version"], self.task, self.baseline, snapshot["candidate"]),
+                "KB_DELTA_RESULT_INVALID", "任务或快照身份不匹配")
+        render = result.get("render_check")
+        findings = result.get("findings")
+        render_digest = sha(json.dumps(self.adapter["render_check"], sort_keys=True, separators=(",", ":")).encode())
+        require(isinstance(render, dict) and render.get("argv_sha256") == render_digest and
+                isinstance(findings, list), "KB_DELTA_RESULT_INVALID", "渲染命令或检查发现未绑定")
+        for role in KB_INPUT_ROLES:
+            observed = result.get(role + "_sha256")
+            require(observed == sha(source[role]) or process.returncode == 1 and observed is None,
+                    "KB_DELTA_RESULT_INVALID", "原件摘要不匹配：" + role)
+        if process.returncode == 1:
+            require(result.get("status") == "blocked" and bool(findings) and
+                    all(isinstance(finding, dict) and set(finding) == {"code", "message"}
+                        and all(isinstance(value, str) and value for value in finding.values()) for finding in findings),
+                    "KB_DELTA_RESULT_INVALID")
+            raise DeliveryError("KB_DELTA_BLOCKED", kb_delta_result=result)
+        require(result.get("status") in {"complete", "no_update"} and not findings and
+                render.get("status") == "pass" and render.get("exit_code") == 0 and
+                is_sha(render.get("stdout_sha256")) and is_sha(render.get("stderr_sha256")),
+                "KB_DELTA_RESULT_INVALID", "状态、发现或渲染结果与退出行为不符")
+        return {"snapshot": snapshot, "adapter": self.adapter, "input": locator, "sources": inputs,
+                "argv": argv, "exit_code": process.returncode, "stdout_sha256": sha(process.stdout),
+                "stderr_sha256": sha(process.stderr), "result": result}
 
 
 class DeliveryPlan:
@@ -307,6 +562,9 @@ class DeliveryPlan:
         self.inventory_roots = [governed_path(root, name) for name in contract["inventory_roots"]]
         require(all(path.is_dir() for path in self.inventory_roots), "INPUT_INVALID", "inventory roots")
         self.excluded = self.artifact_paths | review_names | {contract_name, self.output}
+        declaration = self.artifacts.get(SCOPE_ID)
+        self.kb_delta = (KBDelta(root, contract, policy, declaration, contract_name, self.excluded)
+                         if declaration is not None or "kb_delta" in policy else None)
 
     def other_inventory(self):
         observed = {}
@@ -404,7 +662,8 @@ def verified_version(root, index, version_id, cache, *, immutable=False):
 
 
 def verify_commitment(event, expected):
-    require(proof_id(event, REVISION_FIELDS) == event["candidate_id"] == expected,
+    fields = REVISION_FIELDS + (("kb_snapshot",) if "kb_snapshot" in event else ())
+    require(proof_id(event, fields) == event["candidate_id"] == expected,
             "HISTORICAL_CANDIDATE_MISMATCH")
 
 
@@ -537,17 +796,17 @@ def bound_review(root, plan, event, review_name, expected_sha):
             raise DeliveryError("REVIEW_SOURCE_DRIFT", binding["path"]) from exc
         require(digest == binding["sha256"], "REVIEW_SOURCE_DRIFT", binding["path"])
     record = {"path": review_name, "sha256": expected_sha, "storage": {"kind": "inline", "raw_base64": encode(raw)}}
-    return record, REVIEW_STATES[original["verdict"]]
+    return record, REVIEW_STATES[original["verdict"]], original.get("kb_delta_sha256")
 
 
 def review_current(root, index, plan, event):
     if "review" not in index or event["candidate_state"] == "execution_failed":
-        return "unobserved"
+        return "unobserved", None
     stored = index["review"]
-    record, state = bound_review(root, plan, event, stored["path"], stored["sha256"])
+    record, state, kb_pin = bound_review(root, plan, event, stored["path"], stored["sha256"])
     raw = read_storage(root, stored["storage"], live=governed_path(root, stored["path"]))
     require(sha(raw) == record["sha256"], "EVIDENCE_UNAVAILABLE", "裁决原件")
-    return state
+    return state, kb_pin
 
 
 def archive_review(index):
@@ -566,28 +825,74 @@ def current_event(index):
     return index["events"][-1] if index else None
 
 
-def closure_payload(event, review):
-    return {
+def closure_payload(event, review, kb_delta):
+    payload = {
         "task_id": event["task_id"], "contract_sha256": event["contract_sha256"],
         "candidate_id": event["candidate_id"], "review_sha256": review["sha256"],
         "effective_runs": event["effective_runs"],
     }
+    if kb_delta is not None:
+        payload["kb_delta"] = kb_delta
+    return payload
+
+
+def kb_execution(plan, event, ref):
+    if plan.kb_delta is None:
+        require(ref is None, "KB_DELTA_NOT_ADOPTED")
+        return {}
+    evidence = plan.kb_delta.run(ref, event["kb_snapshot"])
+    return {"kb_delta": evidence, "kb_delta_sha256": sha(canonical(evidence))}
+
+
+def verify_kb_delivery_inputs(plan, event, index, index_path, contract_name, observed_index):
+    if plan.kb_delta is None:
+        return
+    require(sha(index_path.read_bytes()) == observed_index
+            and sha(governed_path(plan.root, contract_name).read_bytes()) == event["contract_sha256"],
+            "KB_DELTA_CURRENT_INPUT_DRIFT")
+    row = plan.artifacts[plan.authority_id]
+    authority = raw_file(governed_path(plan.root, row["path"]), "KB_DELTA_CURRENT_INPUT_DRIFT")
+    versions, reason = plan.collect(event, authority)
+    require(not reason and event["artifact_versions"] ==
+            {aid: proof_id(version, VERSION_FIELDS) for aid, version in versions.items()}
+            and not inventory_drift_paths(index["baseline_inventory"], plan.other_inventory()),
+            "KB_DELTA_CURRENT_INPUT_DRIFT")
 
 
 def review_action(request, root, index_path, index, plan, event):
     require(event["candidate_state"] != "execution_failed", "CURRENT_RUN_FAILED")
     operation = request["operation"]
+    observed_index = sha(canonical(index) + b"\n") if plan.kb_delta is not None else None
+    ref = None
+    if request["kb_delta_input"] is not None:
+        ref = {"path": request["kb_delta_input"], "sha256": request["expected_kb_delta_input_sha256"]}
+    if operation == "kb-check":
+        require(plan.kb_delta is not None, "KB_DELTA_NOT_ADOPTED")
+        proof = kb_execution(plan, event, ref)
+        verify_kb_delivery_inputs(plan, event, index, index_path, request["contract"], observed_index)
+        return pass_result(candidate_id=event["candidate_id"], **proof)
     if operation == "project":
         require("closure" in index and "review" in index, "CLOSURE_UNAVAILABLE")
-        require(review_current(root, index, plan, event) == "accepted", "REVIEW_NOT_PASSING")
-        payload = closure_payload(event, index["review"])
+        state, review_pin = review_current(root, index, plan, event)
+        require(state == "accepted", "REVIEW_NOT_PASSING")
+        stored_kb = index["closure"]["payload"].get("kb_delta")
+        require((stored_kb is not None) == (plan.kb_delta is not None), "EVIDENCE_UNAVAILABLE")
+        proof = kb_execution(plan, event, stored_kb["input"] if stored_kb is not None else None)
+        if plan.kb_delta is not None:
+            verify_kb_delivery_inputs(plan, event, index, index_path, request["contract"], observed_index)
+            require(review_current(root, index, plan, event) == (state, review_pin), "REVIEW_SOURCE_DRIFT")
+        require(proof.get("kb_delta_sha256") == review_pin, "KB_DELTA_REVIEW_MISMATCH")
+        payload = closure_payload(event, index["review"], proof.get("kb_delta"))
         require(index["closure"] == {"payload": payload, "sha256": sha(canonical(payload))}, "EVIDENCE_UNAVAILABLE")
-        return pass_result(closure_sha256=index["closure"]["sha256"], projection={
+        if proof:
+            proof.update(candidate_id=event["candidate_id"], review_sha256=index["review"]["sha256"],
+                         evidence_index_sha256=observed_index)
+        return pass_result(closure_sha256=index["closure"]["sha256"], **proof, projection={
             "task_id": event["task_id"], "terminal": "closed", "evidence_index": plan.output,
             "review_path": index["review"]["path"], "case_states": dict.fromkeys(plan.cases, "passed"),
         })
 
-    record, state = bound_review(root, plan, event, request["review"], request["expected_review_sha256"])
+    record, state, review_pin = bound_review(root, plan, event, request["review"], request["expected_review_sha256"])
     if operation == "review":
         if index.get("review") != record:
             archive_closure(index)
@@ -600,8 +905,14 @@ def review_action(request, root, index_path, index, plan, event):
         raise DeliveryError("REVIEW_NOT_PASSING", reason={
             "partial": "REVIEW_PARTIAL", "failed": "REVIEW_FAILED", "bounded_exception": "REVIEW_BOUNDED_EXCEPTION",
         }[state])
+    proof = kb_execution(plan, event, ref)
+    require(proof.get("kb_delta_sha256") == review_pin, "KB_DELTA_REVIEW_MISMATCH")
+    if plan.kb_delta is not None:
+        verify_kb_delivery_inputs(plan, event, index, index_path, request["contract"], observed_index)
+        verified_record, _, _ = bound_review(root, plan, event, request["review"], request["expected_review_sha256"])
+        require(verified_record == record, "REVIEW_SOURCE_DRIFT")
     key = request["event_key"]
-    payload = closure_payload(event, record)
+    payload = closure_payload(event, record, proof.get("kb_delta"))
     closure = {"payload": payload, "sha256": sha(canonical(payload))}
     require(not any(row["event_key"] == key for row in index["events"]), "EVENT_INPUT_CONFLICT")
     require(key not in index.get("closure_history", {}), "EVENT_INPUT_CONFLICT")
@@ -659,6 +970,8 @@ def result_for(event, route, selected):
         "candidate_id": event["candidate_id"], "case_ids": selected, "run_ids": event["run_ids"],
         "effective_run_ids": list(event["effective_runs"].values()),
     }
+    if "kb_snapshot" in event:
+        facts["kb_snapshot"] = event["kb_snapshot"]
     if event["candidate_state"] == "execution_failed":
         raise DeliveryError("CASE_FAILED", candidate_state=event["candidate_state"], case_states=event["case_states"], **facts)
     return pass_result(route=route, **facts)
@@ -680,7 +993,7 @@ def verify_execution_inputs(plan, index, versions, contract_version, attempted):
         raise DeliveryError("EXECUTION_INPUT_RACE", attempted_case_ids=[run["case_id"] for run in attempted])
 
 
-def record_revision(plan, index, index_path, previous, versions, contract_version, key, selected, route):
+def record_revision(plan, index, index_path, previous, versions, contract_version, key, selected, route, kb_snapshot):
     states = {}
     effective = {}
     runs = []
@@ -712,7 +1025,12 @@ def record_revision(plan, index, index_path, previous, versions, contract_versio
         "effective_runs": effective, "case_states": states, "run_ids": [run["run_id"] for run in runs],
         "candidate_state": "ready_for_review" if len(effective) == len(plan.cases) else "execution_failed",
     }
-    event["candidate_id"] = proof_id(event, REVISION_FIELDS)
+    fields = REVISION_FIELDS
+    if kb_snapshot is not None:
+        require(plan.kb_delta.snapshot() == kb_snapshot, "KB_DELTA_SNAPSHOT_DRIFT")
+        event["kb_snapshot"] = kb_snapshot
+        fields += ("kb_snapshot",)
+    event["candidate_id"] = proof_id(event, fields)
     archive_closure(index)
     archive_review(index)
     for aid, version_id in version_ids.items():
@@ -781,6 +1099,7 @@ def current_operation(request, root, contract_name, authority_name):
     versions, reason = plan.collect(previous, authority_raw)
     if reason:
         return rebaseline(reason)
+    kb_snapshot = plan.kb_delta.snapshot() if plan.kb_delta is not None else None
     if previous is None:
         if operation in {"resume", "revise"}:
             return pass_result(route="not_started", review_state="unobserved")
@@ -788,28 +1107,33 @@ def current_operation(request, root, contract_name, authority_name):
         original = make_version("@delivery-contract", contract_name, "contract", "project", "canonical_json", contract_raw)
         index = new_index(contract_name, authority_name, contract["task_id"], plan.other_inventory())
         return record_revision(plan, index, expected_output, None, versions, original, request["event_key"],
-                               plan.cases.keys(), "new_adopted")
+                               plan.cases.keys(), "new_adopted", kb_snapshot)
 
     # Immutable keys are checked before normal impact routing. A key bound to an
     # earlier event cannot append or turn that past result into the current one.
+    kb_changed = previous.get("kb_snapshot") != kb_snapshot
     if operation in {"prepare", "revise"}:
         key = request["event_key"]
         require(key != index.get("closure_key") and key not in index.get("closure_history", {}), "EVENT_INPUT_CONFLICT")
         existing = next((row for row in index["events"] if row["event_key"] == key), None)
         if existing is not None:
-            require(existing is previous and existing["artifact_versions"] ==
+            require(existing is previous and not kb_changed and existing["artifact_versions"] ==
                     {aid: proof_id(row, VERSION_FIELDS) for aid, row in versions.items()}, "EVENT_INPUT_CONFLICT")
+    if kb_changed and operation in {"review", "close", "project", "kb-check"}:
+        raise DeliveryError("KB_DELTA_SNAPSHOT_DRIFT")
     selected, reason = observed_change(plan, index, previous, versions)
     if reason:
         return rebaseline(reason)
 
+    if kb_changed:
+        selected = set(plan.cases)
     if operation == "resume":
         if not selected and previous["candidate_state"] == "execution_failed":
             return pass_result(route="execution_failed", candidate_id=previous["candidate_id"],
                                case_states=previous["case_states"], review_state="unobserved")
         return pass_result(route=plan.route(selected) if selected else "unchanged",
-                           review_state="unobserved" if selected else review_current(root, index, plan, previous))
-    if operation in {"review", "close", "project"}:
+                           review_state="unobserved" if selected else review_current(root, index, plan, previous)[0])
+    if operation in {"review", "close", "project", "kb-check"}:
         if previous["candidate_state"] == "execution_failed":
             raise DeliveryError("CURRENT_RUN_FAILED")
         if selected:
@@ -824,7 +1148,7 @@ def current_operation(request, root, contract_name, authority_name):
     rerun = selected | (plan.cases.keys() - previous["effective_runs"].keys())
     original = index["artifacts"][previous["original_versions"]["contract"]]
     return record_revision(plan, index, index_path, previous, versions, original, request["event_key"],
-                           rerun, plan.route(rerun))
+                           rerun, plan.route(rerun), kb_snapshot)
 
 
 def replay(request, root, contract_path, authority_path):
@@ -849,7 +1173,8 @@ def replay(request, root, contract_path, authority_path):
 
 def execute(request):
     request = dict.fromkeys(("event_key", "review", "expected_review_sha256",
-                             "expected_candidate_sha256", "response_detail")) | request
+                             "expected_candidate_sha256", "response_detail",
+                             "kb_delta_input", "expected_kb_delta_input_sha256")) | request
     try:
         arguments(request)
         root = Path(request["repo"])

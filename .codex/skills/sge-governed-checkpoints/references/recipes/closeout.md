@@ -10,6 +10,10 @@
 
 closeout、handoff、Dashboard Agent 模板扩读 `../checklists.md`。
 
+## 已采用任务的知识处置
+
+交付合同采用增量知识检查时，按候选实际差异运行 KB Builder，在独立裁决绑定结果后使用正常 `delivery close`。适用的 Goal 完成证据使用实时 `delivery project`，重算失败不能靠历史结果关闭。项目的具体调用见 [统一执行入口操作说明](../workflow-entry.md#已采用任务的增量知识检查)。
+
 ## 实现变更追溯
 
 所有 Goal closeout 先声明 Implementation Delta 适用性；按实际行为判断，配置/脚本/schema/Provider 路由不得按后缀豁免。适用时用“实现变更（Implementation Delta）”，逐项写模块前后行为、仓库与提交/快照、真实验证证据、原 Goal/AC 影响、未覆盖边界、独立验收状态。纯文档/导航不适用须解释无行为变化，其他治理仍执行。

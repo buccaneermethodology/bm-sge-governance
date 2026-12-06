@@ -168,6 +168,9 @@
           "candidate_id": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
+          },
+          "kb_snapshot": {
+            "$ref": "#/$defs/kb_snapshot"
           }
         },
         "additionalProperties": false
@@ -486,6 +489,78 @@
                 "type": "string",
                 "minLength": 1
               }
+            },
+            "kb_delta": {
+              "type": "object",
+              "required": [
+                "snapshot",
+                "adapter",
+                "input",
+                "sources",
+                "argv",
+                "exit_code",
+                "stdout_sha256",
+                "stderr_sha256",
+                "result"
+              ],
+              "properties": {
+                "snapshot": {
+                  "$ref": "#/$defs/kb_snapshot"
+                },
+                "adapter": {
+                  "$ref": "#/$defs/kb_adapter"
+                },
+                "input": {
+                  "$ref": "#/$defs/kb_file"
+                },
+                "sources": {
+                  "type": "object",
+                  "required": [
+                    "schema_version",
+                    "record",
+                    "intake",
+                    "review"
+                  ],
+                  "properties": {
+                    "schema_version": {
+                      "const": "sge_kb_delta_input_v1"
+                    },
+                    "record": {
+                      "$ref": "#/$defs/kb_file"
+                    },
+                    "intake": {
+                      "$ref": "#/$defs/kb_file"
+                    },
+                    "review": {
+                      "$ref": "#/$defs/kb_file"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "argv": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "exit_code": {
+                  "const": 0
+                },
+                "stdout_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "stderr_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "result": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -493,6 +568,186 @@
         "sha256": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "kb_snapshot": {
+      "type": "object",
+      "required": [
+        "mode",
+        "baseline",
+        "candidate",
+        "head",
+        "paths",
+        "workspace_paths",
+        "impact_domains",
+        "diff_sha256"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "commit",
+            "workspace"
+          ]
+        },
+        "baseline": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "candidate": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64}|worktree:[0-9a-f]{64})$"
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "workspace_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "impact_domains": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "behavior",
+              "implementation_coverage",
+              "version",
+              "cli_schema",
+              "permissions",
+              "diagnostics_recovery",
+              "cross_stage_consumption",
+              "source_identity",
+              "governance"
+            ]
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "diff_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "kb_file": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/.+"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "kb_adapter": {
+      "type": "object",
+      "required": [
+        "version",
+        "scope_sha256",
+        "entrypoint",
+        "result_schema",
+        "dependencies",
+        "render_check"
+      ],
+      "properties": {
+        "version": {
+          "const": "1.0"
+        },
+        "scope_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "entrypoint": {
+          "type": "object",
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^/.+"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "result_schema": {
+          "type": "object",
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^/.+"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/.+"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "render_check": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "additionalProperties": false

@@ -1,6 +1,6 @@
 # Stop Gate 连续执行策略
 
-_Owner: SGE governance | Version: 1.0.0 | Status: active | Updated: 2026-09-22_
+_Owner: SGE governance | Version: 1.0.0 | Status: active | Updated: 2026-12-05_
 
 ## 判定与无效状态
 
@@ -11,6 +11,7 @@ _Owner: SGE governance | Version: 1.0.0 | Status: active | Updated: 2026-09-22_
 
 - 调用方通过独立配置显式固定 Goal authority root 及摘要，root 精确绑定 Goal、原始 completion rule、有限谓词和 issuer。state producer 不能自选平行 root；helper 不得生成或发现可信 root。
 - 有限 DSL 支持 all_of 与剩余 must-have 为空、无未批准 Scope Delta、指定工作单元终态、无待裁定权限、必需证据已绑定。禁止 producer 自报 completion boolean。
+- 受信谓词可明确固定已采用的增量知识检查项目、交付合同、授权摘要和任务身份。Stop Gate 重跑只读交付投影，并要求当前关闭、独立裁决和 KB Builder 结果与绑定原件一致。没有该谓词的既有 Goal 保持原规则。
 - 已有 approval 必须重算 authority 文件摘要并精确比较结构化 scope、subjects、有效时间；N/A 证据必须关联覆盖对应要求的有效授权。协议仍依赖真实调用方的信任配置和独立审查，摘要自洽不等于业务事实正确。
 
 ## 连续执行与恢复

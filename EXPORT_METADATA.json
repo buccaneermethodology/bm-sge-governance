@@ -2,12 +2,12 @@
   "schema_version": "sge_projection_metadata_v1",
   "claim_ceiling": "仅支持 maintainer local deterministic projection candidate evidence；不支持独立 Validation、批准、公开仓、远端 mutation、release 或 production。",
   "identity": {
-    "source_revision": "1949e1bc69836ed3fc7f11acc079f891db84f36a",
-    "manifest_revision": "3dd54472162e9020839ccdba9e3155fb8d6ba0764aa0e9c0629e243bd0d41167",
-    "export_tool_revision": "8ec70583f1357fb20c3c7d3252d7a2c8d22f6cde3aa64abbf92185dc5b9ba4be",
-    "export_run_id": "run-20261202T154402266774Z-8a14d52923d9",
-    "candidate_id": "sge-governance-public-candidate-v1.2.0",
-    "candidate_fingerprint": "b709cf057b2cfba55addfc0814dfdef42378775894c789b11c762ab7da87cd92",
+    "source_revision": "9d187917ec4362451206a12593b59996a3625f1c",
+    "manifest_revision": "fe415f0c3089397abe926a87100cefec95ad6d139626f0f49de5b3684aaec683",
+    "export_tool_revision": "65ec727dfa4146f76afcba973a03e017f8394155c461c7ddcff60a7ed5c97fbf",
+    "export_run_id": "run-20261206T020050456217Z-f098250ae371",
+    "candidate_id": "sge-governance-public-candidate-v1.3.0",
+    "candidate_fingerprint": "11ebf08bd12a5e522791d1921fb633da95f4561ad9abfa9b0a2862ac4647ffe9",
     "projection_commit": null,
     "release_tag": null
   },
@@ -226,8 +226,8 @@
       "license": "MIT",
       "provenance": "routed closeout recipe",
       "execution_context": false,
-      "bytes": 2338,
-      "sha256": "5ac3edab08f04c0f98705245e7dee81b77a099fd925072e99bce88f9280425b8"
+      "bytes": 2742,
+      "sha256": "e641ce6a145d6a4ceeb726297b1fb552dc3674f8a07d6b422703f036d798fb5e"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/references/recipes/delta-validation.md",
@@ -298,8 +298,8 @@
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 13023,
-      "sha256": "4cd7e56687d6e15ab7a8a7ecb2af83ee3c1575d82ca094eab3ed04138d08b8ae"
+      "bytes": 16302,
+      "sha256": "63ab8e67558fdb19fa4e2923d17d4029c53b88f0f826acf5b243500ec8f69844"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/requirements.txt",
@@ -419,6 +419,24 @@
       "sha256": "578f22326e6bdd062a86bc71bd8b4f488427d9bd625acb0ba406d74fb99e0839"
     },
     {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_input_v1.schema.json",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "execution_context": false,
+      "bytes": 1412,
+      "sha256": "4c898eae99f743910bbe82b9f3af4ecb94f20bf3b0cadd5273f71f790b0a963b"
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_scope_v1.schema.json",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "execution_context": false,
+      "bytes": 1017,
+      "sha256": "69f883f119528a4faf9a7e06fdedab70fc9910c29d9398ee042f6d72467d5930"
+    },
+    {
       "path": ".codex/skills/sge-governed-checkpoints/schemas/stop_gate_receipt_v1.schema.json",
       "source": "repository",
       "license": "MIT",
@@ -460,8 +478,8 @@
       "license": "MIT",
       "provenance": "generic delivery runtime and schema",
       "execution_context": false,
-      "bytes": 12078,
-      "sha256": "cdab5680045608058bf990ced787dd6419a22d765a9c396cfb0d8a0f9cf9e17e"
+      "bytes": 18577,
+      "sha256": "a18d21b4205f9d6368f1bb2288029cdc09df5ac49bf5279d2bf437d2835f256d"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_policy_v1.schema.json",
@@ -469,8 +487,8 @@
       "license": "MIT",
       "provenance": "generic delivery runtime and schema",
       "execution_context": false,
-      "bytes": 1647,
-      "sha256": "c5d84b5473eb946c5c63be7cda61f60cfb5a228891b7b8f513a3e41477ef6207"
+      "bytes": 3719,
+      "sha256": "ba48dc538983f40645595ba35590f7580f569bb389d590d251e5177b84342036"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_review_v1.schema.json",
@@ -478,8 +496,8 @@
       "license": "MIT",
       "provenance": "generic delivery runtime and schema",
       "execution_context": false,
-      "bytes": 2174,
-      "sha256": "313b8dc5631709b22396bd1a970f1fe48d1b7e60c7af51746f225a4154d649d4"
+      "bytes": 2264,
+      "sha256": "34d96b454a9bb39c223214685caa96d1e950a6eaa916ade8bc87015c283744f6"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_v1.schema.json",
@@ -658,8 +676,8 @@
       "license": "MIT",
       "provenance": "generic Stop Gate runtime and policy",
       "execution_context": false,
-      "bytes": 21285,
-      "sha256": "e4dcd3ec0744e74486c5884d09a3c2021a1e50f51c0317525c4f69c00ef69448"
+      "bytes": 25222,
+      "sha256": "14b2ca13985cc7e3562bf440d40638ac560c448670e2bbfec7ec1f91c57e554c"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/scripts/task_classifier.py",
@@ -694,8 +712,8 @@
       "license": "MIT",
       "provenance": "generic delivery runtime and schema",
       "execution_context": false,
-      "bytes": 43487,
-      "sha256": "0106a90da811cd065c6d0a622ab6be594e2482b643badd48e8eb4d8b813984e6"
+      "bytes": 63288,
+      "sha256": "801224605a9b404be8ca87b44c0042c02f40d67947cba4ab02d14d10b828cdff"
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/scripts/workflow_entry.py",
@@ -703,8 +721,8 @@
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 32889,
-      "sha256": "b135603eaf927a89d7a78e3b7aceeda978bba4ca3aac7c19edc9c49c4ab80cf1"
+      "bytes": 32957,
+      "sha256": "4814288d4663e4ab2771174a7103c20df4960910e4fa7cfac66fe3d97365d878"
     },
     {
       "path": ".github/workflows/candidate-checks.yml",
@@ -712,8 +730,8 @@
       "license": "MIT",
       "provenance": "dependency-free hosted CI for the exact public package",
       "execution_context": false,
-      "bytes": 743,
-      "sha256": "4f67d4bc69243f1c72740232fe77b031f596266874c91b0ae93e4cbbb65ddd53"
+      "bytes": 753,
+      "sha256": "92f92a41982802f718b8cd8e5761a492e129d0ddd96db40ee6e29052d133ac39"
     },
     {
       "path": "LICENSE",
@@ -892,8 +910,8 @@
       "license": "MIT",
       "provenance": "canonical SGE strategy",
       "execution_context": false,
-      "bytes": 3421,
-      "sha256": "b50f47cb6a1404d282de157436bcf7132abf8c3918a0248672514fb1af241539"
+      "bytes": 14221,
+      "sha256": "40594c485a2015dbbecc1112386a6cb1da0999ece52dd2bf3f103f380301bc99"
     },
     {
       "path": "kb/data/strategy/strategy_semantic_surface_engineering.json",
@@ -919,8 +937,8 @@
       "license": "MIT",
       "provenance": "generic Stop Gate runtime and policy",
       "execution_context": false,
-      "bytes": 3697,
-      "sha256": "43355381334b8a8937620f13e4f8276a94ea2cb43eb7bdf213bfe0cac30e19d4"
+      "bytes": 3988,
+      "sha256": "6b0d151b1196727f69d63836d7b2cf94d0e55def2460eb00b2fd5fa28757ee84"
     },
     {
       "path": "kb/data/strategy/strategy_user_oriented_acceptance_case_quality_v1.json",
@@ -937,8 +955,8 @@
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 10150,
-      "sha256": "8ae0dc5573eedd9650983fafa74ed813660d22caec2e732481df4d458aef3b71"
+      "bytes": 11612,
+      "sha256": "fbf46db1e21178ed7c113bf0ced5bf63c793c6358eb7180eb141f61b22905ddb"
     },
     {
       "path": "kb/docs/Glossary.md",
@@ -982,8 +1000,8 @@
       "license": "MIT",
       "provenance": "generated canonical projection",
       "execution_context": false,
-      "bytes": 2519,
-      "sha256": "f9d5c95f5b5f123e32f59aee4a2847b6f709fef7933bc8c0dd35e692a458d2f6"
+      "bytes": 10925,
+      "sha256": "80cc35f3040f9896327fc7f64603f20e75d916cd0ffefbcf3a2a905905aa6c13"
     },
     {
       "path": "kb/docs/strategy/Strategy_SGC_Structural_Contract_V1.md",
@@ -1009,8 +1027,8 @@
       "license": "MIT",
       "provenance": "generic Stop Gate runtime and policy",
       "execution_context": false,
-      "bytes": 2723,
-      "sha256": "1df9b4dced1ff32a1f9824aaaaadb49e92057f98d6be33d5245348371fa8b09b"
+      "bytes": 3003,
+      "sha256": "b0e84330a1d8e8414b19744d71e3cb20b9f8282eb09ead135861b09370471c65"
     },
     {
       "path": "kb/docs/strategy/Strategy_User_Oriented_Acceptance_Case_Quality_V1.md",
@@ -1027,8 +1045,8 @@
       "license": "MIT",
       "provenance": "generic workflow entry runtime and contract",
       "execution_context": false,
-      "bytes": 8721,
-      "sha256": "6238d68d263e6617a96eaa5807eed6d24e3b268e4a6ce5c90884b1b119cfc7d3"
+      "bytes": 9986,
+      "sha256": "953b0444382dc0aa961531c538a765edf5079dbd8c08103472e75e8e66eb9b64"
     },
     {
       "path": "kb/public_render_manifest_v1.json",
@@ -1063,8 +1081,8 @@
       "license": "MIT",
       "provenance": "default-deny public file inventory",
       "execution_context": false,
-      "bytes": 47358,
-      "sha256": "3dd54472162e9020839ccdba9e3155fb8d6ba0764aa0e9c0629e243bd0d41167"
+      "bytes": 48272,
+      "sha256": "fe415f0c3089397abe926a87100cefec95ad6d139626f0f49de5b3684aaec683"
     },
     {
       "path": "tools/public_ci_smoke.py",
@@ -1090,8 +1108,8 @@
       "license": "MIT",
       "provenance": "public lifecycle utility",
       "execution_context": false,
-      "bytes": 45351,
-      "sha256": "8ec70583f1357fb20c3c7d3252d7a2c8d22f6cde3aa64abbf92185dc5b9ba4be"
+      "bytes": 46654,
+      "sha256": "65ec727dfa4146f76afcba973a03e017f8394155c461c7ddcff60a7ed5c97fbf"
     },
     {
       "path": "tools/stop_gate_smoke.py",
@@ -1103,15 +1121,15 @@
       "sha256": "f7aafa7a3b7669235a9ba001486d48fcb9e5b0f8bb4588444eadc1723d685c15"
     }
   ],
-  "file_set_sha256": "d2b3958b81d0ba62535adceb2fe94c3e6fbef136b7c934f1b44fc82eedbf4df9",
-  "tree_sha256": "598383520929ffd76b225f694c8fca6a72213a911c812c9d62257ba381e59a73",
+  "file_set_sha256": "dbfe53a52a091abf0b20140237891407e335ffd0f58f2287913eebfc4eb8e49d",
+  "tree_sha256": "726a1d31108dd1d33f28831c4f7391376120866c25d8899dffc73e3e138377f9",
   "source_inventory": {
     "complete": true,
-    "entry_count": 16513,
-    "allowlisted_entry_count": 120,
-    "excluded_entry_count": 16393,
+    "entry_count": 24952,
+    "allowlisted_entry_count": 122,
+    "excluded_entry_count": 24830,
     "excluded_counts": {
-      "default_deny": 16392,
+      "default_deny": 24829,
       "source_control_metadata": 1
     },
     "private_paths_omitted_from_public_metadata": true

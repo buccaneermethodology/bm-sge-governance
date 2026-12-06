@@ -5,6 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -90,7 +93,17 @@ def _validate_predicate_shape(node: Any) -> None:
             _validate_predicate_shape(child)
         return
     atom = node.get("atom")
-    if not isinstance(atom, dict) or not {"fact", "operator"} <= set(atom) or set(atom) - {"fact", "operator", "required_ids", "required_kinds"}:
+    if not isinstance(atom, dict) or not all(isinstance(atom.get(key), str) for key in ("fact", "operator")):
+        raise InvalidAttempt("COMPLETION_PREDICATE_INVALID")
+    if (atom["fact"], atom["operator"]) == ("kb_disposition", "delivery_projection_current"):
+        delivery = atom.get("delivery")
+        required = {"repo", "contract", "authority", "authority_sha256", "task_id"}
+        if not (_closed(atom, {"fact", "operator", "delivery"}) and _closed(delivery, required)
+                and all(isinstance(item, str) and item and "\0" not in item for item in delivery.values())
+                and re.fullmatch("[a-f0-9]{64}", delivery["authority_sha256"])):
+            raise InvalidAttempt("COMPLETION_PREDICATE_INVALID")
+        return
+    if set(atom) - {"fact", "operator", "required_ids", "required_kinds"}:
         raise InvalidAttempt("COMPLETION_PREDICATE_INVALID")
     allowed = {
         ("completion.remaining_must_have_ids", "empty"),
@@ -173,11 +186,63 @@ def _valid_not_applicable(evidence: dict[str, Any], state: dict[str, Any], root:
     return True
 
 
+def _current_kb_delivery(delivery: dict[str, Any], state: dict[str, Any], root: Path,
+                         refs: list[dict[str, Any]]) -> bool:
+    evidence = [item for item in state["final_evidence"] if item["evidence_kind"] == "kb_delivery_result"]
+    reason = "KB_DELIVERY_PROJECTION_NOT_CURRENT"
+    if len(evidence) > 1:
+        raise InvalidAttempt(reason)
+    if not evidence or evidence[0]["binding_status"] != "bound":
+        return False
+    try:
+        repo = (root / delivery["repo"]).resolve(strict=True)
+        repo.relative_to(root.resolve(strict=True))
+        if not repo.is_dir():
+            raise ValueError("invalid delivery repo")
+        policy_path = _ref(str(repo / delivery["authority"]), delivery["authority_sha256"],
+                           "kb_delivery_policy", repo, refs)
+        policy = _load_json(policy_path, reason)
+        _ref(str(repo / delivery["contract"]), policy["contract_sha256"], "kb_delivery_contract", repo, refs)
+        entry = Path(__file__).resolve().with_name("workflow_entry.py")
+        env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+        run = subprocess.run([sys.executable, "-B", str(entry), "delivery", "--operation", "project",
+                              "--repo", str(repo), "--contract", delivery["contract"],
+                              "--authority", delivery["authority"],
+                              "--expected-authority-sha256", delivery["authority_sha256"]],
+                             shell=False, capture_output=True, timeout=960, env=env)
+        observed = json.loads(run.stdout)
+        recorded_path = _ref(evidence[0]["path"], evidence[0]["sha256"], "kb_delivery_result", root, refs)
+        recorded = _load_json(recorded_path, reason)
+        projection = observed.get("projection", {})
+        proof = observed.get("kb_delta")
+        if not (run.returncode == 0 and
+                json.dumps(observed, sort_keys=True) == json.dumps(recorded, sort_keys=True) and
+                observed.get("verdict") == "pass" and
+                isinstance(proof, dict) and projection.get("task_id") == delivery["task_id"] and
+                projection.get("terminal") == "closed"):
+            raise InvalidAttempt(reason)
+        _ref(str(repo / projection["evidence_index"]), observed["evidence_index_sha256"],
+             "kb_delivery_index", repo, refs)
+        _ref(str(repo / projection["review_path"]), observed["review_sha256"],
+             "kb_delivery_independent_review", repo, refs)
+        adapter = proof["adapter"]
+        sources = [proof["input"], *[proof["sources"][key] for key in ("record", "intake", "review")],
+                   adapter["entrypoint"], adapter["result_schema"], *adapter["dependencies"]]
+        for source in sources:
+            path = Path(source["path"])
+            _ref(str(path), source["sha256"], "kb_delivery_current_input", path.parent, refs)
+    except (AttributeError, KeyError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        raise InvalidAttempt(reason) from exc
+    return True
+
+
 def _eval(node: dict[str, Any], state: dict[str, Any], root: Path, refs: list[dict[str, Any]]) -> bool:
     if "all_of" in node:
         return all(_eval(child, state, root, refs) for child in node["all_of"])
     atom = node["atom"]
     op = atom["operator"]
+    if op == "delivery_projection_current":
+        return _current_kb_delivery(atom["delivery"], state, root, refs)
     if op == "empty": return not state["completion"]["remaining_must_have_ids"]
     if op == "none_unapproved": return not any(x["approval_status"] != "approved" for x in state["scope_deltas"])
     if op == "ids_terminal":

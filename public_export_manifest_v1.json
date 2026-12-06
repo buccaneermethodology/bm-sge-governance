@@ -1,6 +1,6 @@
 {
   "schema_version": "sge_public_export_manifest_v1",
-  "candidate_id": "sge-governance-public-candidate-v1.2.0",
+  "candidate_id": "sge-governance-public-candidate-v1.3.0",
   "identity_contract": {
     "private_source_id": "sge-governance-skill",
     "public_project_id": "bm-sge-governance",
@@ -51,6 +51,22 @@
     },
     {
       "path": ".codex/skills/sge-governed-checkpoints/scripts/workflow_delivery.py",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "public": true,
+      "execution_context": false
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_input_v1.schema.json",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "generic delivery runtime and schema",
+      "public": true,
+      "execution_context": false
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_scope_v1.schema.json",
       "source": "repository",
       "license": "MIT",
       "provenance": "generic delivery runtime and schema",
@@ -1053,6 +1069,8 @@
     ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_evidence_v1.schema.json",
     ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_policy_v1.schema.json",
     ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_review_v1.schema.json",
+    ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_scope_v1.schema.json",
+    ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_input_v1.schema.json",
     ".codex/skills/sge-governed-checkpoints/schemas/workflow_delivery_v1.schema.json",
     ".codex/skills/sge-governed-checkpoints/schemas/workflow_finding_v1.schema.json",
     ".codex/skills/sge-governed-checkpoints/schemas/workflow_spec_v1.schema.json",
@@ -1131,6 +1149,8 @@
       ".codex/skills/sge-governed-checkpoints/schemas/lane_task_card_v1.schema.json",
       ".codex/skills/sge-governed-checkpoints/schemas/loop_state_v1.schema.json",
       ".codex/skills/sge-governed-checkpoints/schemas/managed_activation_v1.schema.json",
+      ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_input_v1.schema.json",
+      ".codex/skills/sge-governed-checkpoints/schemas/sge_kb_delta_scope_v1.schema.json",
       ".codex/skills/sge-governed-checkpoints/schemas/stop_gate_receipt_v1.schema.json",
       ".codex/skills/sge-governed-checkpoints/schemas/task_classification_v2.schema.json",
       ".codex/skills/sge-governed-checkpoints/schemas/topology_gate_v1.schema.json",

@@ -19,6 +19,28 @@ python3 .codex/skills/sge-governed-checkpoints/scripts/workflow_entry.py deliver
 
 可查 [交付实现](../scripts/workflow_delivery.py)、[合同 schema](../schemas/workflow_delivery_v1.schema.json)、[授权 schema](../schemas/workflow_delivery_policy_v1.schema.json)、[证据索引 schema](../schemas/workflow_delivery_evidence_v1.schema.json) 和 [独立裁决 schema](../schemas/workflow_delivery_review_v1.schema.json)。检查使用受 policy 固定的 Python 脚本与显式 argv/cwd，约定为只读，调用方须核对实际依赖闭包和副作用。该入口消费受信调用方提供的 pin。宿主身份、受信角色与独立来源归属仍须按现行角色和外部证据确认。涉及批准、安装、部署、产品验收或 Goal 关闭时继续使用相应现行门。
 
+## 已采用任务的增量知识检查
+
+在现有 `delivery` 合同的 `artifacts` 里增加 `artifact_id: "sge:kb-delta-scope"` 和 `role: "contract"`，由调用方固定的项目 policy 增加 `kb_delta`。范围原件提供 Git 基线和初判影响域。影响域可以为空，实际差异仍会纳入。项目需要完整提交时省略 `workspace_paths`，项目需要有界工作树时明确列出正式 KB 和相关变更的路径，并让可信 intake 使用相同范围。未申报的工作树变化会阻断。将交付控制文件存放在单独目录，其原件与其他证据分别固定。旧合同无采用信号时按原流程运行。
+
+`kb_delta` 固定 `version: "1.0"`、`scope_sha256`、`entrypoint`、`result_schema`、`dependencies` 和 `render_check`。入口和所有校验脚本或 schema 依赖使用已解析的绝对路径与原字节 SHA-256。KB Builder 1.0 的四份 schema 均必须固定，其中结果 schema 单独列出。项目只读渲染命令以绝对解释器及已固定的渲染脚本起头，最后追加项目所需检查参数。调用方审查命令和依赖为只读，并在每个受支持的发布版本下验证。现场解析依赖漂移或缺失会阻断。
+
+`prepare` / `revise` 绑定基线、实际 Git 候选、涉及路径与初判。`kb-check` 用当前候选运行真实 KB Builder，把完整结果和应由独立 reviewer 校验的 `kb_delta_sha256` 写到标准输出。传给预览和关闭的候选输入原件包含 `record`、`intake` 和 `review` 的绝对路径和原字节摘要，引入该原件的摘要由调用方按交接独立固定。
+
+```bash
+python3 .codex/skills/sge-governed-checkpoints/scripts/workflow_entry.py delivery \
+  --repo /absolute/project --contract governance/delivery.json \
+  --authority governance/project-policy.json --expected-authority-sha256 "$PROJECT_POLICY_SHA256" \
+  --operation kb-check --kb-delta-input /absolute/independently-bound-input.json \
+  --expected-kb-delta-input-sha256 "$KB_INPUT_SHA256"
+```
+
+SGE 独立 reviewer 在既有交付裁决加 `kb_delta_sha256`。随后 `close` 加入与预览相同的两个 KB 参数，重算并按审阅摘要绑定当前结果。真实结果 `complete`（必需处置均已完备）或 `no_update`（证据支持无需更新）才允许继续关闭。受阻结果保留 KB Builder 原诊断。关闭重试及只读 `project` 会重新检查现态，历史 `replay` 保留原有历史含义。生成索引和裁决不能进入采用任务的工作树快照范围。各知识原件、候选库、工具原件与项目校验依赖需要能回读，以便重算现态。
+
+若 Goal 的受信完成谓词需使用实时知识关闭，增加 `fact=kb_disposition`、`operator=delivery_projection_current` 原子，在 `delivery` 固定 `repo`、`contract`、`authority`、`authority_sha256`、`task_id`。其中项目根须落在 Stop Gate 的 `--allowed-root` 内，合同与 policy 定位相对项目根。将 `project` 的完整 JSON 输出作为唯一的 `kb_delivery_result` 证据绑定到状态。Stop Gate 从受信谓词发起只读重算，并检查当前裁决、关闭与 KB 结果。
+
+[范围格式](../schemas/sge_kb_delta_scope_v1.schema.json) · [候选输入格式](../schemas/sge_kb_delta_input_v1.schema.json)
+
 ## 旧执行包的日常使用
 
 准备或委派新 lane 时先从现有任务合同选 JSON Pointer，制作一次 `workflow_spec_v1` 引用配置，运行 `scripts/workflow_entry.py prepare`。默认 reference_first，返回 canonical 包入口；派发时调用 render 获取原 renderer 正文，默认不持久化 prompt。恢复时运行 resume，按当前来源、finding、层级、快照和依赖决定下一动作。实变后使用新基线，不覆盖历史包。

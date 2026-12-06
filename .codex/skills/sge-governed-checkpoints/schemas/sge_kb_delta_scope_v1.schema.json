@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SGE KB delta adopted scope v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "baseline",
+    "impact_domains"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "sge_kb_delta_scope_v1"
+    },
+    "baseline": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "impact_domains": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "behavior",
+          "implementation_coverage",
+          "version",
+          "cli_schema",
+          "permissions",
+          "diagnostics_recovery",
+          "cross_stage_consumption",
+          "source_identity",
+          "governance"
+        ]
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "workspace_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false
+}
