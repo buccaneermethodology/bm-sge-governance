@@ -1,5 +1,7 @@
 # Semantic Review recipe
 
+这是[审查启发式](../review-heuristics.md)的首要入口。涉及用户行为、状态变化或结果有效性的设计或变更，已启用或明确要求时由宿主主动绑定，无需主线程预判具体风险。独立审查者按预期摘要复验并读取 `validate` 返回，按选定入口使用短索引。先从原始承诺和受审材料独立推导并留下初判，再与设计者用例比较，报告反证与排除理由，交回前重验。保留以下两项独立裁决。
+
 1. 同时做 Boundary Review 与 Evolution / Implementation-Entry Review。
 2. 输出 `Design Freeze Validity` 与 `Implementation Entry Readiness` 两个独立 verdict。
 3. 检查 truth carrier、authority、state axes、forbidden collapse、Scope Delta、claim ceiling、minimum safe slice、implementation ladder、next-session map 与 misuse scenario。

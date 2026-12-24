@@ -6,6 +6,8 @@
 
 核心入口是 [.codex/skills/sge-governed-checkpoints/SKILL.md](.codex/skills/sge-governed-checkpoints/SKILL.md)。它为非平凡任务提供 Context Bootstrap、ERBE specification-first、SGC、Goal Conformance、lane card、独立 Validation、Semantic Review、closeout-language 和 post-closeout 对账门禁。
 
+本地候选还提供[审查启发式接入说明](.codex/skills/sge-governed-checkpoints/references/review-heuristics.md)。宿主确认启用后，涉及用户行为、状态变化或结果有效性的设计、独立语义审查和验证会主动使用所选版本。独立方法包需另行提供，外层选装、全局安装及正式发行各自核验。
+
 ## 最小使用
 
 在目标项目中复制 `.codex/skills/sge-governed-checkpoints/`，然后将项目自己的 `kb/`、`Dashboard/` 和 `AGENTS.md` 作为 authority；不要复制本仓库的历史迁移记录或任何具体产品文件。

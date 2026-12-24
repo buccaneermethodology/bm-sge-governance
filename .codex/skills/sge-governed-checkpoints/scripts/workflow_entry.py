@@ -83,7 +83,7 @@ def units_valid(units,task):
         active.remove(k);done.add(k)
     for k in ids:visit(k)
 
-def validate_inputs(root,spec):
+def validate_inputs(root,spec,output=None):
     if spec.get('schema_version')!='workflow_spec_v1':fail('SPEC_INVALID')
     if not isinstance(spec.get('commands'),dict) or not spec['commands']:fail('COMMAND_INVALID')
     for c in spec['commands'].values():
@@ -93,8 +93,14 @@ def validate_inputs(root,spec):
         if not c.get('target') or not c.get('checkpoint'):fail('COMMAND_INVALID')
         if not path(root,c.get('cwd','.')).is_dir():fail('INPUT_MISSING','cwd')
     task=pointer(read(path(root,spec['task_source']['path'],True)),spec['task_source']['pointer'])
-    card=read(path(root,spec['card_template'],True));ctx=read(path(root,spec['context'],True))
-    try:legacy('lane_task_card').validate_card(card,repo_root=root)
+    ctx=read(path(root,spec['context'],True))
+    card_path=path(root,spec['card_template'],True)
+    try:
+        cards=legacy('lane_task_card')
+        card=cards.load_json(card_path)
+        _,review=cards.validated_card(card,repo_root=root)
+        if review is not None and output is not None:
+            cards.protect_review_inputs(output,card_path,card,review,root)
     except (ValueError,OSError) as exc:fail('LEGACY_CARD_INVALID',str(exc))
     try:legacy('context_bootstrap').validate_packet(ctx)
     except (ValueError,OSError) as exc:fail('LEGACY_CONTEXT_INVALID',str(exc))
@@ -185,7 +191,7 @@ def inspect(root,bundle,current=True):
     except (ValueError,OSError,KeyError,TypeError) as exc:fail('BUNDLE_TAMPERED',str(exc))
 
 def prepare_full(root,req):
-    spec=read(path(root,req['spec'],True));task,card,ctx=validate_inputs(root,spec)
+    spec=read(path(root,req['spec'],True));task,card,ctx=validate_inputs(root,spec,req['out'])
     out=path(root,req['out']);files=records(root,req['spec'],spec,card,ctx,out)
     identity=sha(canonical({'spec':spec,'files':files}));out.parent.mkdir(parents=True,exist_ok=True)
     lock=out.parent/('.'+out.name+'.prepare-lock')
@@ -230,7 +236,7 @@ def prepare(root,req):
     mode=req.get('evidence_mode','reference_first')
     if mode=='full_evidence':return prepare_full(root,req)
     if mode!='reference_first':fail('EVIDENCE_MODE_INVALID')
-    spec=read(path(root,req['spec'],True));task,card,ctx=validate_inputs(root,spec)
+    spec=read(path(root,req['spec'],True));task,card,ctx=validate_inputs(root,spec,req['out'])
     out=path(root,req['out']);files=records(root,req['spec'],spec,card,ctx,out)
     # v2不按path合并不同的显式binding角色；完整用途原件仍在spec/card。
     bindings=list(spec.get('bindings',[]))+[{'path':h['path'],'role':'background' if h['purpose']=='background' else 'source','serialization':'raw_bytes'} for h in spec.get('history_refs',[])]
@@ -323,7 +329,7 @@ def resume_summary(result):
     for name in ('findings','state_source_status','ready_work_units'):
         if not result.get(name):result.pop(name,None)
     # 缺源时显式保留空 ready，不能把 unknown 隐藏成可派发工作。
-    if result['next_action']=='inspect_state_sources':result['ready_work_units']=[]
+    if result['next_action']=='inspect_state_sources' or 'execution_blocker' in result:result['ready_work_units']=[]
     for name in ('review_rounds','unproven_done_work_units','state_source_observations','snapshot_comparison'):
         if not result.get(name):result.pop(name,None)
     return result
@@ -366,9 +372,13 @@ def findings(root,items):
         result.append(f)
     return result
 
+def execution_blocker(root,bundle):
+    try:inspect(root,bundle)
+    except Rejected as exc:return exc
+    return None
+
 def runnable(root,bundle):
-    try:inspect(root,bundle);return True
-    except Rejected:return False
+    return execution_blocker(root,bundle) is None
 
 def resume(root,bundle,m,spec):
     observations=[];statuses={}
@@ -420,7 +430,20 @@ def resume(root,bundle,m,spec):
     if len(units)>=2 and all(u.get('state')=='no_progress' and not u.get('evidence') for u in units[-2:]):action='diagnose_no_progress'
     if 'stale' in layers.values() or (comparison or {}).get('status')=='rebaseline_required':action='rebaseline'
     if 'unknown' in statuses.values():ready=[];action='inspect_state_sources'
-    return {'verdict':'pass','runnable':runnable(root,bundle),'layers':layers,'review_rounds':rounds,'findings':findings(root,values['findings'] or []),
+    blocker=execution_blocker(root,bundle)
+    extra={}
+    if blocker is not None:
+        # 从封存卡识别原绑定。仅材料本身失效时提示恢复原选择，保留其他故障的检查方向。
+        refs=legacy('lane_task_card').review_refs(read(bundle/'card.json'))
+        if refs:
+            ready=[]
+            extra['execution_blocker']={'fingerprint':blocker.code,'detail':str(blocker)}
+            if ((blocker.code=='LEGACY_CARD_INVALID' and str(blocker).startswith('REVIEW_HEURISTICS_'))
+                    or (blocker.code=='BINDING_DRIFT' and str(blocker) in {r['path'] for r in refs})):
+                action='restore_review_heuristics'
+            elif action in {'execute_ready_work','inspect_evidence'}:
+                action='rebaseline'
+    return {**extra,'verdict':'pass','runnable':blocker is None,'layers':layers,'review_rounds':rounds,'findings':findings(root,values['findings'] or []),
         'ready_work_units':ready,'unproven_done_work_units':[u['id'] for u in units if u.get('state')=='done' and u['id'] not in proven],
         'review_budget':legacy('review_budget_preflight').evaluate_budget(values['review_budget']),'state_source_status':statuses,
         'state_source_observations':observations,'snapshot_comparison':comparison,'next_action':action}
@@ -469,6 +492,8 @@ def execute(request):
             if c['mutating']:
                 try:legacy('execution_admission').validate(read(path(root,spec['admission'],True)),root,expected_action=c['action'],expected_target=c['target'])
                 except (ValueError,OSError) as exc:fail('LEGACY_ADMISSION_INVALID',str(exc))
+                # 准入可能耗时。新绑定卡在命令真正启动前再次核实原选择。
+                if legacy('lane_task_card').review_refs(read(bundle/'card.json')):inspect(root,bundle)
             argv=[sys.executable if a=='{python}' else a for a in c['argv']]
             r=subprocess.run(argv,cwd=path(root,c['cwd']),shell=False,capture_output=True,text=True)
             result={'verdict':'pass' if r.returncode==0 else 'blocked','returncode':r.returncode,'stdout':r.stdout,'stderr':r.stderr,

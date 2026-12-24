@@ -85,6 +85,8 @@ receipt 在 state 或任一引用文件变化后失效，final 前必须重新�
 - Closeout、KB/Dashboard、BDD 与 Implementation Delta 适用性/追溯：`references/recipes/closeout.md`
 - core-only 初始 KB：`references/initial-kb-bootstrap.md`
 
+涉及用户行为、状态变化或结果有效性时，已启用或明确要求的[审查启发式](references/review-heuristics.md)随设计、独立语义审查（优先）和独立验证主动交给接收者，无需预判风险。纯润色、导航、一般问答沿用原流程。
+
 只读命中的 recipe。需要固定 prompt/template、完整 output shape、semantic taxonomy 或特殊 approval wording时扩读 `references/checklists.md`。需要 Goal Patch resolution、Validation State Snapshot、Delta Read Set/rebaseline、lane-card/prompt/duplication audit 或 convergence 轮次管理时扩读 `references/context-efficient-goal-validation.md`。
 
 `goal_patch.py` 默认验证 Codex 的 user-message provenance；非 Codex Agent 必须提供平台交付的 `approval_receipt_v1`，并通过 `--approval-source-root` 显式指定平台管理的 trusted root。项目内 Agent 自己写出的普通文件不能作为人类批准来源；缺少可验证 receipt 时保持 blocked。

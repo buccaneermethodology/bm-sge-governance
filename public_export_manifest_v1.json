@@ -1,6 +1,6 @@
 {
   "schema_version": "sge_public_export_manifest_v1",
-  "candidate_id": "sge-governance-public-candidate-v1.3.0",
+  "candidate_id": "sge-governance-public-candidate-v1.4.0",
   "identity_contract": {
     "private_source_id": "sge-governance-skill",
     "public_project_id": "bm-sge-governance",
@@ -41,6 +41,22 @@
   "default_deny": true,
   "source_boundary": "当前仓库的通用 SGE core、公共文档与去项目化 glossary；不含 Dashboard/Agent_Logs/历史执行证据",
   "files": [
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/references/review-heuristics.md",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "SGE host and reviewer instructions for optional external reviews",
+      "public": true,
+      "execution_context": false
+    },
+    {
+      "path": ".codex/skills/sge-governed-checkpoints/scripts/review_heuristics.py",
+      "source": "repository",
+      "license": "MIT",
+      "provenance": "SGE task card checks for host-selected external review packages",
+      "public": true,
+      "execution_context": false
+    },
     {
       "path": ".codex/skills/sge-governed-checkpoints/scripts/workflow_entry.py",
       "source": "repository",
@@ -1047,6 +1063,7 @@
     ".codex/skills/sge-governed-checkpoints/references/recipes/intake-and-first-task.md",
     ".codex/skills/sge-governed-checkpoints/references/recipes/semantic-review.md",
     ".codex/skills/sge-governed-checkpoints/references/recipes/validation.md",
+    ".codex/skills/sge-governed-checkpoints/references/review-heuristics.md",
     ".codex/skills/sge-governed-checkpoints/references/user-oriented-acceptance-case-quality.md",
     ".codex/skills/sge-governed-checkpoints/references/workflow-entry.md",
     ".codex/skills/sge-governed-checkpoints/requirements.txt",
@@ -1088,6 +1105,7 @@
     ".codex/skills/sge-governed-checkpoints/scripts/lane_task_card.py",
     ".codex/skills/sge-governed-checkpoints/scripts/managed_activation.py",
     ".codex/skills/sge-governed-checkpoints/scripts/review_budget_preflight.py",
+    ".codex/skills/sge-governed-checkpoints/scripts/review_heuristics.py",
     ".codex/skills/sge-governed-checkpoints/scripts/stop_gate.py",
     ".codex/skills/sge-governed-checkpoints/scripts/task_classifier.py",
     ".codex/skills/sge-governed-checkpoints/scripts/topology_gate.py",
@@ -1136,6 +1154,7 @@
       ".codex/skills/sge-governed-checkpoints/references/recipes/intake-and-first-task.md",
       ".codex/skills/sge-governed-checkpoints/references/recipes/semantic-review.md",
       ".codex/skills/sge-governed-checkpoints/references/recipes/validation.md",
+      ".codex/skills/sge-governed-checkpoints/references/review-heuristics.md",
       ".codex/skills/sge-governed-checkpoints/references/workflow-entry.md",
       ".codex/skills/sge-governed-checkpoints/schemas/capability_preflight_v1.schema.json",
       ".codex/skills/sge-governed-checkpoints/schemas/conformance_receipt_v1.schema.json",
@@ -1174,6 +1193,7 @@
       ".codex/skills/sge-governed-checkpoints/scripts/lane_task_card.py",
       ".codex/skills/sge-governed-checkpoints/scripts/managed_activation.py",
       ".codex/skills/sge-governed-checkpoints/scripts/review_budget_preflight.py",
+      ".codex/skills/sge-governed-checkpoints/scripts/review_heuristics.py",
       ".codex/skills/sge-governed-checkpoints/scripts/stop_gate.py",
       ".codex/skills/sge-governed-checkpoints/scripts/task_classifier.py",
       ".codex/skills/sge-governed-checkpoints/scripts/topology_gate.py",

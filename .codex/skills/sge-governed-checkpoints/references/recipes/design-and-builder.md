@@ -1,5 +1,7 @@
 # Design、Builder 与 ERBE recipe
 
+设计涉及用户行为、状态变化或结果有效性时，宿主在委派前按[审查启发式](../review-heuristics.md)处理已启用或明确要求的能力。设计者按预期摘要复验并读取 `validate` 返回，按选定入口使用短索引，交回前重验。保留约束、风险假设、正常对照、最短反例和待独立复核的候选测试。推导仅能说明设计假设或矛盾，Builder 不替审查者裁定。
+
 1. C0 后、dominant Builder 前保存 Design artifact：authority、目标/非目标、模块/API/schema、实现 slices、tests/gates、风险、handoff 与 delta policy。
 2. 需要 ERBE 时冻结 Contract/Cases 并确认可信 RED；Builder write scope 排除 frozen assets。Builder 提交前为每条合同声明列正例与最小反例，覆盖分母由合同决定。
 3. 每个 non-trivial lane 先 validate card digest，再 render prompt；接收端复验 digest。

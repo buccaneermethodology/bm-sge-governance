@@ -1,5 +1,7 @@
 # 独立 Validation recipe
 
+验证用户行为、状态变化或结果有效性时，宿主按[审查启发式](../review-heuristics.md)处理已启用或明确要求的能力。验证者按预期摘要复验并读取 `validate` 返回，按选定入口使用短索引。先独立判断，再核对已有结论。在原权限内核查真实入口、操作顺序和时机、对照、反证及独立读回。区分实际复现、保护有效、未触发及证据不足，交回前重验。只获准看材料时只作推导。
+
 1. 保持 read-mostly；先建完整 Read Manifest，覆盖 Raw Prompt、Final Goal、original ledger/OPCM、Scope Delta、Design/implementation、closeout、logs、KB、Dashboard、tests 与完整 diff。
 2. 用中文先说明任务做什么、声称什么、不证明什么与主要风险。
 3. 从 durable inputs 重算 schema、case identity、digest、gates、final-state binding 与 claim ceiling；不可相信 producer 自报。

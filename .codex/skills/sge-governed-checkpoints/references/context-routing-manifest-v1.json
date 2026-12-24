@@ -1,6 +1,21 @@
 {
   "schema_version": "context_routing_manifest_v1",
-  "revision": "SP-005-R8-current-v1",
+  "revision": "review-heuristics-v1",
+  "conditional_routes": [
+    {
+      "read": "references/review-heuristics.md",
+      "trigger": "已启用或明确要求，且审查用户行为、状态变化或结果有效性。无需预判具体风险。",
+      "skip": "无审查对象的纯润色、导航或一般问答",
+      "roles": {
+        "semantic": ["G10"],
+        "design": ["G03", "G04"],
+        "validation": ["G09"]
+      },
+      "primary_role": "semantic",
+      "receiver": "scripts/lane_task_card.py",
+      "integrity_check": "scripts/review_heuristics.py"
+    }
+  ],
   "coverage": [
     {
       "id": "G01",
@@ -148,7 +163,8 @@
         ".codex/skills/sge-governed-checkpoints/references/recipes/design-and-builder.md"
       ],
       "conditional_reads": [
-        ".codex/skills/sge-governed-checkpoints/references/context-efficient-goal-validation.md"
+        ".codex/skills/sge-governed-checkpoints/references/context-efficient-goal-validation.md",
+        ".codex/skills/sge-governed-checkpoints/references/review-heuristics.md"
       ],
       "coverage_ids": [
         "G01",
@@ -174,7 +190,8 @@
         ".codex/skills/sge-governed-checkpoints/references/recipes/validation.md"
       ],
       "conditional_reads": [
-        ".codex/skills/sge-governed-checkpoints/references/context-efficient-goal-validation.md"
+        ".codex/skills/sge-governed-checkpoints/references/context-efficient-goal-validation.md",
+        ".codex/skills/sge-governed-checkpoints/references/review-heuristics.md"
       ],
       "coverage_ids": [
         "G01",
@@ -200,7 +217,8 @@
         ".codex/skills/sge-governed-checkpoints/references/recipes/delta-validation.md"
       ],
       "conditional_reads": [
-        ".codex/skills/sge-governed-checkpoints/references/context-efficient-goal-validation.md"
+        ".codex/skills/sge-governed-checkpoints/references/context-efficient-goal-validation.md",
+        ".codex/skills/sge-governed-checkpoints/references/review-heuristics.md"
       ],
       "coverage_ids": [
         "G01",

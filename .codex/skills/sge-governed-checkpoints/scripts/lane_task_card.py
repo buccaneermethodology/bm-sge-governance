@@ -7,6 +7,8 @@ import argparse
 import hashlib
 import json
 import re
+import runpy
+import shlex
 import sys
 import unicodedata
 from difflib import SequenceMatcher
@@ -271,7 +273,39 @@ def validate_erbe_card(card: Mapping[str, Any], *, role: str, repo_root: Path) -
         fail("card.builder_write_exclusions", "builder requires non-empty exclusions")
 
 
+def review_refs(card: Any) -> list[dict]:
+    """只识别既有上下文引用中的约定文件名，不搜索仓库或全局目录。"""
+    refs = card.get("base_context_refs") if isinstance(card, dict) else None
+    if not isinstance(refs, list):
+        return []
+    return [r for r in refs if isinstance(r, dict) and isinstance(r.get("path"), str)
+            and Path(r["path"]).name == "review-heuristics.binding.json"]
+
+
+def check_review(card: dict, repo_root: Path) -> Optional[dict]:
+    refs = review_refs(card)
+    if not refs:
+        return None
+    # 旧卡和精简安装不依赖新模块。仅加载本工具的 scripts/review_heuristics.py，
+    # 不从当前工作目录、所选材料或 Python 搜索路径导入，也不写入字节码。
+    helper = Path(__file__).resolve().with_name("review_heuristics.py")
+    if not helper.is_file() or helper.is_symlink():
+        fail("REVIEW_HEURISTICS_TOOL", "请恢复同版治理工具的审查检查器")
+    check = runpy.run_path(str(helper))["check_binding"]
+    try:
+        return check(card, refs, repo_root.resolve(), parse_json)
+    except (OSError, ValueError, RuntimeError) as exc:
+        if str(exc).startswith("REVIEW_HEURISTICS_"):
+            raise LaneTaskCardError(str(exc)) from exc
+        fail("REVIEW_HEURISTICS_INPUT", f"请恢复原始绑定、受信目录和有效身份后复验（{exc}）")
+
+
 def validate_card(card: Any, *, repo_root: Path = REPO_ROOT) -> dict[str, Any]:
+    """保留原 API 的返回值，不把审查结果加进卡片或改变卡摘要。"""
+    return validated_card(card, repo_root=repo_root)[0]
+
+
+def validated_card(card: Any, *, repo_root: Path) -> tuple[dict, Optional[dict]]:
     card = obj(card, "card")
     unknown_fields = set(card) - CARD_FIELDS
     if unknown_fields:
@@ -337,12 +371,22 @@ def validate_card(card: Any, *, repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     working = repo_path(card["working_directory"], "card.working_directory", repo_root=repo_root, file_required=False)
     if worktree != repo_root.resolve() or working != repo_root.resolve():
         fail("card.topology", "worktree and working_directory must equal the current repo root")
-    return card
+    return card, check_review(card, repo_root)
+
+
+def parse_json(raw: str) -> Any:
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise LaneTaskCardError("duplicate JSON key")
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique)
 
 
 def load_json(path: Path) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return parse_json(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise LaneTaskCardError(f"{path}: invalid JSON: {exc}") from exc
 
@@ -372,9 +416,16 @@ def verify_expected_card_digest(card: Mapping[str, Any], expected: Optional[str]
 def render_card(
     card_path: Path, card: Mapping[str, Any], *, repo_root: Path = REPO_ROOT
 ) -> str:
+    if review_refs(card):
+        validate_card(card, repo_root=repo_root)
+    return render_prompt(card_path, card, repo_root=repo_root)
+
+
+def render_prompt(card_path: Path, card: Mapping[str, Any], *, repo_root: Path) -> str:
     digest = card_digest(card)
     relative = card_path.resolve().relative_to(repo_root.resolve()).as_posix()
     tool_relative = Path(__file__).resolve().relative_to(repo_root.resolve()).as_posix()
+    verify_path = shlex.quote(relative) if review_refs(card) else relative
     erbe_line = ""
     if "erbe_contract_ref" in card:
         red_identity = card["red_identity"]
@@ -391,7 +442,7 @@ def render_card(
     return (
         f"Lane Task Card: {relative}\n"
         f"Card SHA-256: {digest}\n"
-        f"Verify: python3 {tool_relative} validate {relative} --repo . "
+        f"Verify: python3 {tool_relative} validate {verify_path} --repo . "
         f"--expected-card-sha256 {digest}\n"
         f"Lane: {card['lane']} | Session: {card['session_id']} | Role: {card['role']}\n"
         f"Mode: {card['mode']}\n"
@@ -525,6 +576,56 @@ def emit_result(result: str, output: Optional[Path], *, repo_root: Path) -> None
     destination.write_text(result, encoding="utf-8")
 
 
+def output_reaches(dest: Path, protected: Path, case_probe: Path) -> bool:
+    """比对目标及各级已有祖先的实体。未创建的锁只在相同祖先下比较剩余路径。"""
+    protected = protected.resolve()
+    anchor = protected
+    while not anchor.exists():
+        if anchor == anchor.parent:
+            fail("REVIEW_HEURISTICS_OUTPUT", "无法确认受保护路径的现有父目录")
+        anchor = anchor.parent
+    suffix = protected.relative_to(anchor).parts
+    for parent in (dest, *dest.parents):
+        if not parent.exists() or not parent.samefile(anchor):
+            continue
+        if not suffix:
+            return True
+        actual = dest.relative_to(parent).parts[:len(suffix)]
+        if actual == suffix:
+            return True
+        # 不用大小写折叠推断实体相等。在锁缺失且只有大小写不同时，
+        # 借已核实的绑定文件确认项目实际支持这种别名，不创建探测文件。
+        if tuple(s.casefold() for s in actual) == tuple(s.casefold() for s in suffix):
+            alias = case_probe.with_name(case_probe.name.upper())
+            return (not (parent / actual[0]).exists() and not alias.is_symlink()
+                    and alias.exists() and alias.samefile(case_probe))
+        return False
+    return False
+
+
+def protect_review_inputs(output: Path, card_path: Path, card: dict, review: dict, root: Path) -> None:
+    """输出可另存，不能用受信输入本身接收校验结果。"""
+    dest = repo_path(str(output), "--output", repo_root=root, file_required=False)
+    selected = review["selection"]
+    marker = root / review_refs(card)[0]["path"]
+    if selected and output_reaches(dest, Path(selected["root"]), marker):
+        fail("REVIEW_HEURISTICS_OUTPUT", "请将输出放在只读方法目录之外")
+    if output_reaches(dest, root / ".sge" / "skills.lock.json", marker):
+        fail("REVIEW_HEURISTICS_OUTPUT", "输出不能创建、覆盖项目锁或将它用作目录")
+    if not dest.exists():
+        return
+    inputs = [card_path, root / card["forbidden_claims_ref"], root / card["rebaseline_ref"],
+              root / card["maximum_claim_ref"]["authority_ref"]]
+    if card["snapshot"]["parent_snapshot_ref"]:
+        inputs.append(root / card["snapshot"]["parent_snapshot_ref"])
+    refs = [card["source_goal"], *card["base_context_refs"]]
+    if "erbe_contract_ref" in card:
+        refs.extend([card["erbe_contract_ref"], card["red_evidence_ref"], *card["erbe_case_refs"], *card["frozen_inputs"]])
+    inputs.extend(root / ref["path"] for ref in refs)
+    if any(dest.samefile(path) for path in inputs):
+        fail("REVIEW_HEURISTICS_OUTPUT", "请另选输出文件，保留原卡、绑定和任务材料")
+
+
 def main() -> int:
     args = parser().parse_args()
     try:
@@ -542,18 +643,27 @@ def main() -> int:
                 repo_root=repo_root,
             )
             return 1 if report["blocking_findings"] else 0
-        card = validate_card(payload, repo_root=repo_root)
-        digest = verify_expected_card_digest(card, args.expected_card_sha256)
+        # 先核对宿主另行固定的卡摘要，避免在确认身份前访问卡中指向的外部材料。
+        bound = bool(review_refs(payload))
+        if bound:
+            if args.expected_card_sha256 is None:
+                fail("REVIEW_HEURISTICS_PIN", "请提供宿主原先固定的 --expected-card-sha256")
+            digest = verify_expected_card_digest(payload, args.expected_card_sha256)
+        card, review = validated_card(payload, repo_root=repo_root)
+        if not bound:
+            digest = verify_expected_card_digest(card, args.expected_card_sha256)
+        if review is not None and args.output is not None:
+            protect_review_inputs(args.output, path, card, review, repo_root)
         if args.command == "validate":
-            result = json.dumps(
-                {"schema_version": CARD_VERSION, "verdict": "pass", "card_id": card["card_id"], "card_sha256": digest},
-                sort_keys=True,
-            ) + "\n"
+            report = {"schema_version": CARD_VERSION, "verdict": "pass", "card_id": card["card_id"], "card_sha256": digest}
+            if review is not None:
+                report["review_heuristics"] = review
+            result = json.dumps(report, sort_keys=True) + "\n"
         else:
-            result = render_card(path, card, repo_root=repo_root)
+            result = render_prompt(path, card, repo_root=repo_root)
         emit_result(result, args.output, repo_root=repo_root)
         return 0
-    except (LaneTaskCardError, ValueError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
